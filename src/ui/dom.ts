@@ -51,17 +51,22 @@ export function installTips(): void {
   const show = (e: Event): void => {
     const t = (e.target as Element | null)?.closest?.('[data-tip]') as HTMLElement | null;
     if (!t || !t.dataset.tip) return hideTip();
-    tip!.textContent = t.dataset.tip;
-    tip!.classList.add('on');
-    const r = t.getBoundingClientRect(), m = tip!.getBoundingClientRect();
-    const x = Math.max(8, Math.min(innerWidth - m.width - 8, r.left + r.width / 2 - m.width / 2));
-    const above = r.top - m.height - 8;
-    tip!.style.transform = `translate(${Math.round(x)}px, ${Math.round(above > 8 ? above : Math.min(innerHeight - m.height - 8, r.bottom + 8))}px)`;
+    const r = t.getBoundingClientRect();
+    showTip(t.dataset.tip, r.left + r.width / 2, r.top, r.bottom);
   };
   document.addEventListener('pointerover', show);
-  document.addEventListener('focusin', show);
+  document.addEventListener('focusin', (e) => (e.target as Element | null)?.matches?.(':focus-visible') && show(e));
   document.addEventListener('focusout', hideTip);
   document.addEventListener('pointerdown', hideTip);
+}
+/** Shows the bubble centered on x, above top if there is room and otherwise below bottom. */
+export function showTip(text: string, x: number, top: number, bottom = top): void {
+  if (!tip) return;
+  tip.textContent = text;
+  tip.classList.add('on');
+  const m = tip.getBoundingClientRect();
+  const above = top - m.height - 8;
+  tip.style.transform = `translate(${Math.round(Math.max(8, Math.min(innerWidth - m.width - 8, x - m.width / 2)))}px, ${Math.round(above > 8 ? above : Math.min(innerHeight - m.height - 8, bottom + 8))}px)`;
 }
 export function hideTip(): void {
   tip?.classList.remove('on');
@@ -71,27 +76,40 @@ export function toast(text: string, bad = false): void {
   const old = document.querySelectorAll('.toast');
   if (old.length > 2) old[0]!.remove();
   const t = h('div', { class: `toast ${bad ? 'bad' : ''}`, role: 'status' }, text);
-  let wrap = document.querySelector('.toasts');
-  if (!wrap) document.body.appendChild((wrap = h('div', { class: 'toasts' })));
+  // an open dialog covers the page, so the note goes inside it
+  const host = [...document.querySelectorAll('dialog[open]')].pop() ?? document.body;
+  let wrap = host.querySelector(':scope > .toasts');
+  if (!wrap) host.appendChild((wrap = h('div', { class: 'toasts' })));
   wrap.appendChild(t);
   setTimeout(() => t.remove(), 2600);
 }
 
-/** A dialog. Escape or the close button shuts it, and focus goes back where it was. */
-export function dialog(title: string, body: Child[], actions: Child[] = [], cls = '', closable = true): () => void {
+/** A dialog. Escape or the close button shuts it, and focus goes back where it was. One that is not closable needs an answer. */
+export function dialog(title: string, body: Child[], actions: Child[] = [], cls = '', closable = true, onClose?: () => void): () => void {
   const back = document.activeElement as HTMLElement | null;
-  const d = h('dialog', { class: `dialog ${cls}`, 'aria-label': title }, h('div', { class: 'dialog-head' }, h('h2', null, title), closable && btn('Close', () => close(), 'quiet')), h('div', { class: 'dialog-body' }, body), actions.length > 0 && h('div', { class: 'dialog-foot' }, actions));
+  const d = h('dialog', { class: `dialog ${cls}`, 'aria-label': title }, h('div', { class: 'dialog-head' }, h('h2', { tabindex: '-1' }, title), closable && btn('Close', () => close(), 'quiet')), h('div', { class: 'dialog-body' }, body), actions.length > 0 && h('div', { class: 'dialog-foot' }, actions));
+  let done = false;
   const close = (): void => {
     if (!d.isConnected) return;
+    done = true;
     d.close();
     d.remove();
     back?.focus?.();
+    onClose?.();
   };
   d.addEventListener('cancel', (e) => {
     e.preventDefault();
     if (closable) close();
   });
+  // browsers let a second Escape through whatever we say
+  d.addEventListener('close', () => {
+    if (done) return;
+    if (closable) close();
+    else d.showModal();
+  });
   document.body.appendChild(d);
   d.showModal();
+  // a hasty Space or Enter must not press the first button of a result
+  if (!closable) d.querySelector('h2')!.focus();
   return close;
 }

@@ -16,7 +16,7 @@
 - **D9. Near and far.** There is no map. A foe is either in reach or not, which is what gives Touch, Missile and Area
   different jobs. Touch is cheap because it leaves you exposed for the round.
 - **D10. Control fills a meter that grows.** Losing a turn is strong in a one-boss fight, so each repeat needs more.
-- **D11. Fights end.** Enrage from round 12, and repeated healing in one turn fades to 80% each time.
+- **D11. Fights end.** Enrage after round 12, and repeated healing in one turn fades to 80% each time.
 - **D12. Four things on the field at most.** Otherwise a turret farm is always the best plan.
 - **D13. A mixed element uses the average of its bases against resistance**, so mixing is not a way around a weakness.
 - **D14. Boss moves are hidden** unless Read, or Senses with Protection, shows them. That gives those cards a job.
@@ -29,3 +29,11 @@
   about to change.
 - **D21. Pointing at a spell plays it out on copies of the fight** (`src/core/trial.ts`) and shows the average, so a tester can
   see what a card changes without doing sums. The workshop does the same against a chosen boss.
+- **D22. Every effect belongs to a section of a spell** (`1.0.armor`, `1.0.el`, `groupOf` in `units.ts`). One name per section
+  made a second card or the element silently replace the first. Stripping one still takes the whole section.
+- **D23. What the cards say is tested.** `tests/unit/claims.test.ts` measures promises instead of code paths. Add a case there
+  when a card or element text changes.
+- **D24. A spell that would waste a card is refused**, with the reason, rather than cast at full price for nothing.
+- **D25. Saves are version 2.** Town spells remember the spell as it was cast, so editing the slot does not change what is
+  already running. Version 1 saves are upgraded on load.
+- **D26. End turn ignores presses for a third of a second after the foes finish**, so skipping their turn cannot end yours.

@@ -5,8 +5,10 @@ import { PRESETS, TOWN_PRESETS } from '../data/presets';
 import { cleanSpell, type Spell } from './spell';
 import { newTown, type Town } from './town';
 
-export const SAVE_VERSION = 1;
-const KEY = 'spellinfinity.save';
+/** 2: a running town spell keeps its own copy of the spell. */
+export const SAVE_VERSION = 2;
+export const SAVE_KEY = 'spellinfinity.save';
+const KEY = SAVE_KEY;
 
 export interface Settings {
   sound: number;
@@ -46,7 +48,7 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object'
 export function readSave(text: string): Save {
   const raw = JSON.parse(text) as unknown;
   const o = obj(raw);
-  if (typeof o.v !== 'number' || !Array.isArray(o.spells)) throw new Error('not a Spell Infinity save');
+  if (typeof o.v !== 'number' || !Array.isArray(o.spells) || o.spells.length !== 3) throw new Error('not a Spell Infinity save');
   const f = freshSave();
   const three = (v: unknown, d: [Spell, Spell, Spell]): [Spell, Spell, Spell] => [0, 1, 2].map((i) => (Array.isArray(v) && v[i] ? cleanSpell(v[i]) : d[i]!)) as [Spell, Spell, Spell];
   const g = obj(o.gear);
@@ -64,7 +66,7 @@ export function readSave(text: string): Save {
   return {
     v: SAVE_VERSION, spells: three(o.spells, f.spells), town: three(o.town, f.town), library: (Array.isArray(o.library) ? o.library : []).slice(0, 60).map(cleanSpell), gear: { main: slot('main'), off: slot('off'), outfit: slot('outfit') }, bag,
     packed: (Array.isArray(o.packed) ? o.packed : []).filter((x): x is string => typeof x === 'string' && !!ITEM[x]).slice(0, 3), gold: Math.floor(num(o.gold, 0, 0, 1e9)), wins, tries,
-    place: { day: Math.floor(num(pl.day, 1, 1, 1e6)), seed: num(pl.seed, f.place.seed, -1e12, 1e12), mana: num(pl.mana, 100, 0, 100), fx: (Array.isArray(pl.fx) ? pl.fx : []).map(obj).filter((x) => [0, 1, 2].includes(x.slot as number)).map((x) => ({ slot: x.slot as number, left: num(x.left, 1, 1, 999) })), done: obj(pl.done) as Town['done'] },
+    place: { day: Math.floor(num(pl.day, 1, 1, 1e6)), seed: num(pl.seed, f.place.seed, -1e12, 1e12), mana: num(pl.mana, 100, 0, 100), fx: (Array.isArray(pl.fx) ? pl.fx : []).map(obj).filter((x) => [0, 1, 2].includes(x.slot as number)).map((x) => ({ slot: x.slot as number, left: num(x.left, 1, 1, 999), sp: x.sp ? cleanSpell(x.sp) : three(o.town, f.town)[x.slot as 0] })), done: obj(pl.done) as Town['done'] },
     dummy: { armor: num(d.armor, 10, 0, 200), res: num(d.res, 0, -0.5, 0.8), con: num(d.con, 3, 0, 20), attacks: !!d.attacks },
     settings: { sound: num(s.sound, 0.5, 0, 1), speed: s.speed === 2 || s.speed === 4 ? s.speed : 1, calm: !!s.calm, log: s.log !== false }, seenHelp: !!o.seenHelp,
   };

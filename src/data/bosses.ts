@@ -61,7 +61,7 @@ export const MOVES: Record<string, Move> = {
 
   // Mother Skitter
   bites: { name: 'Biting Flurry', kind: 'melee', steps: [{ do: 'hit', n: 5, dmg: 42 }], say: '{who} bites and bites and bites' },
-  pounce: { name: 'Pounce', kind: 'melee', steps: [{ do: 'hit', n: 1, dmg: 145 }], say: '{who} drops from above' },
+  pounce: { name: 'Pounce', kind: 'melee', steps: [{ do: 'row', far: false }, { do: 'hit', n: 1, dmg: 145 }], say: '{who} drops from above' },
   venom: { name: 'Venom Spit', kind: 'ranged', steps: [{ do: 'hit', n: 1, dmg: 64, type: 'void' }, { do: 'fx', on: 'hero', k: 'burn', n: 22, r: 3 }], say: '{who} spits something green' },
   web: { name: 'Sticky Web', kind: 'ranged', steps: [{ do: 'hit', n: 1, dmg: 40 }, { do: 'mana', n: 25 }, { do: 'fx', on: 'hero', k: 'weak', n: 0.15, r: 2 }], say: '{who} wraps you in web' },
   eggs: { name: 'Hatch Eggs', kind: 'self', steps: [{ do: 'spawn', key: 'spiderling', n: 2 }], say: 'Eggs crack open under {who}' },

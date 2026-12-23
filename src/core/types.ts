@@ -104,6 +104,9 @@ export interface Cast {
   leech: number;
   /** Extra Missile copies halve dodge. */
   speed: number;
+  /** What the chained section uses instead, when a Strike carries it. */
+  nextEl?: ElId | null;
+  nextPow?: number;
 }
 
 export type Ev =
@@ -158,7 +161,7 @@ export interface Battle {
   armed: { slot: number; cond: CondId }[];
   later: { at: number; slot: number; to: number }[];
   /** Shots still in the air: Meteor falls, and splits that arrive late. */
-  falling: { c: Cast; to: number; share: number; meteor: boolean }[];
+  falling: { c: Cast; to: number; share: number; meteor: boolean; sec?: Section; dot?: number; soft?: boolean }[];
   lifted: { u: number; raw: number; el: ElId | null }[];
   awake: { c: Cast; shots: number[]; to: number; heal: number; r: number }[];
   growth: number;

@@ -32,7 +32,7 @@ export const CARDS: CardDef[] = [
   { id: 'wall', name: 'Wall', cat: 'carrier', cost: 15, max: 5, text: 'A barrier that soaks melee hits for 2 rounds.', more: 'A bigger wall that soaks more.' },
   { id: 'trap', name: 'Trap', cat: 'carrier', cost: 10, max: 5, text: 'Waits 3 rounds and springs on the next foe that acts. Cannot be dodged.', more: 'Springs one more time.' },
   { id: 'summon', name: 'Summon', cat: 'carrier', cost: 30, max: 5, text: 'Calls a level 1 creature for 3 rounds. Every element calls a different one.', more: 'One creature level.' },
-  { id: 'altar', name: 'Altar', cat: 'carrier', cost: 20, max: 5, text: 'Stands for 3 rounds and gives its next section to you at the start of your turn, twice.', more: 'Two more uses.' },
+  { id: 'altar', name: 'Altar', cat: 'carrier', cost: 20, max: 5, text: 'Stands for 3 rounds and gives its next section to you at the start of your turn, twice.', more: 'Two more uses, and it stands two rounds longer.' },
   { id: 'turret', name: 'Turret', cat: 'carrier', cost: 20, max: 5, text: 'Fires twice a round at your target for 3 rounds.', more: 'Fires 25% faster.' },
 
   { id: 'weapon', name: 'Weapon', cat: 'skill', cost: 10, max: 5, text: 'Your Strikes hit harder.', more: 'The same again.', outside: 'Strike damage and accuracy, sparring, hunting' },
@@ -48,14 +48,14 @@ export const CARDS: CardDef[] = [
   { id: 'protection', name: 'Protection', cat: 'modifier', cost: 10, max: 5, text: 'Turns the spell helpful: heals 50.', more: '50 more healing.' },
   { id: 'time', name: 'Time', cat: 'modifier', cost: 10, max: 5, text: 'Makes the spell last 3 rounds longer. Damage or healing is spread out for more in total.', more: '3 more rounds.' },
   { id: 'homing', name: 'Homing', cat: 'modifier', cost: 5, max: 1, text: 'Shots and Strikes cannot be dodged.', more: '' },
-  { id: 'ricochet', name: 'Ricochet', cat: 'modifier', cost: 0, max: 5, text: 'Bounces to another target at half power. Multiplies the section cost.', more: 'One more bounce.' },
+  { id: 'ricochet', name: 'Ricochet', cat: 'modifier', cost: 0, max: 5, text: 'Bounces to another target at half power, or back at 40% if there is nobody else. Multiplies the section cost.', more: 'One more bounce.' },
   { id: 'spray', name: 'Spray', cat: 'modifier', cost: 0, max: 5, text: 'Splits into 3 shots at 60% power each. Every element splits its own way. Multiplies the section cost.', more: 'Two more shots.' },
   { id: 'hush', name: 'Hush', cat: 'modifier', cost: 5, max: 5, whole: true, text: 'Foes cannot see this spell, so they cannot strip it or aim at it.', more: 'One level harder to detect.', outside: 'Keeps people from noticing you are enchanted' },
   { id: 'thrift', name: 'Thrift', cat: 'modifier', cost: 0, max: 2, whole: true, text: '20% cheaper, but it lands at the start of your next turn.', more: '40% cheaper, two turns later.' },
 
   { id: 'read', name: 'Read', cat: 'counter', cost: 5, max: 5, text: 'Shows what every foe will do this round, and its full stats for the rest of the fight.', more: 'One more round of warning.', outside: 'Shows which spells someone is carrying' },
   { id: 'ward', name: 'Ward', cat: 'counter', cost: 10, max: 5, text: 'Blocks the next harmful effect put on you.', more: 'Blocks one more.', outside: "Cancels one copy of a Skill card used against you" },
-  { id: 'break', name: 'Break', cat: 'counter', cost: 15, max: 5, text: 'Ends one spell or shield on the target.', more: 'Ends one more.', outside: 'Ends enchantments on people and locks' },
+  { id: 'break', name: 'Break', cat: 'counter', cost: 15, max: 5, text: 'Ends one spell on the target, or takes off 90 shield.', more: 'The same again.', outside: 'Ends enchantments on people and locks' },
 
   { id: 'sustain', name: 'Sustain', cat: 'binding', cost: 0, max: 1, whole: true, text: 'Stays on until you drop it. Its cost is locked out of your maximum mana. Self and Summon only.', more: '', outside: 'Everyday magic that never switches off' },
   { id: 'trigger', name: 'Trigger', cat: 'binding', cost: 10, max: 1, whole: true, text: 'Waits for a condition you choose, then casts itself.', more: '' },

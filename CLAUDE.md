@@ -21,6 +21,8 @@ TypeScript, canvas 2D for the fight, DOM for everything else, no framework, no a
   the end of `docs/DESIGN.md`.
 - The engine changes the battle at once and writes events; `src/render/stage.ts` plays them. The screen may lag behind the
   rules, so panels read `seen` health while events play.
+- An effect's group is `slot.section.card` (`groupOf`). Give every new effect its own, or it replaces another one.
+- Texts are promises: a changed card or element text needs a case in `tests/unit/claims.test.ts`.
 - Armor, constitution, then resistance: the owner's 200-damage example is a unit test. Do not reorder.
 - Canvas: no `filter` or `shadowBlur`, no per-frame gradients, backdrops are painted once.
 - Buttons are at least 44 px high. Calm picture and reduced motion remove shaking.

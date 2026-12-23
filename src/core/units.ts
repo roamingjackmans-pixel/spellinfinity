@@ -52,18 +52,23 @@ const FX_NAME: Partial<Record<FxKey, string>> = {
 };
 export const fxName = (k: FxKey): string => FX_NAME[k] ?? k;
 
+/** The section of a spell an effect came from: "1.0.armor" and "1.0.el" belong together. */
+export const groupOf = (g: string): string => /^\d+\.\d+/.exec(g)?.[0] ?? g;
+
+/** A Ward on you takes the next harmful effect. Returns true when it did. */
+export function wardOff(b: Battle, u: Unit): boolean {
+  const w = u.side === 0 ? u.fx.find((x) => x.k === 'ward' && x.n > 0) : undefined;
+  if (!w) return false;
+  w.n--;
+  if (w.n <= 0) u.fx.splice(u.fx.indexOf(w), 1);
+  ev(b, { t: 'say', text: 'Your ward blocks it.' });
+  return true;
+}
+
 /** Puts an effect on a unit. Wards block harmful ones on you. Same spell or same source refreshes instead of stacking. */
 export function addFx(b: Battle, u: Unit, f: Fx, quietly = false): boolean {
   if (u.hp <= 0) return false;
-  if (isBad(f.k) && u.side === 0) {
-    const w = u.fx.find((x) => x.k === 'ward' && x.n > 0);
-    if (w) {
-      w.n--;
-      if (w.n <= 0) u.fx.splice(u.fx.indexOf(w), 1);
-      ev(b, { t: 'say', text: `Your ward blocks it.` });
-      return false;
-    }
-  }
+  if (isBad(f.k) && wardOff(b, u)) return false;
   if (f.k === 'burn' || f.k === 'wisp') {
     const same = u.fx.find((x) => x.k === f.k && x.r === f.r && (x.el ?? null) === (f.el ?? null));
     if (same && f.k === 'burn') same.n += f.n;
@@ -94,19 +99,18 @@ export function strip(b: Battle, u: Unit, count: number, shieldPts: number): num
       done++;
       continue;
     }
-    const ward = u.side === 0 ? u.fx.find((f) => f.k === 'ward') : undefined;
-    if (ward) {
-      ward.n--;
-      if (ward.n <= 0) u.fx.splice(u.fx.indexOf(ward), 1);
-      ev(b, { t: 'say', text: 'Your ward blocks it.' });
+    if (wardOff(b, u)) {
       done++;
       continue;
     }
     const f = [...u.fx].reverse().find((x) => STRIP.has(x.k) && !(x.hush && u.side === 0));
     if (!f) break;
-    u.fx = u.fx.filter((x) => (f.g ? x.g !== f.g : x !== f));
-    if (f.g && u.kind === 'hero') delete b.locked[f.g.split('.')[0]!];
-    ev(b, { t: 'say', text: `${u.name} loses ${f.name ?? fxName(f.k)}.` });
+    const slot = f.g?.split('.')[0] ?? '';
+    // a sustained spell ends as a whole and gives its mana back; anything else loses the section that was hit
+    const whole = u.kind === 'hero' && b.locked[slot] !== undefined;
+    u.fx = u.fx.filter((x) => (whole ? !x.g?.startsWith(`${slot}.`) : f.g ? !x.g || groupOf(x.g) !== groupOf(f.g) : x !== f));
+    if (whole) delete b.locked[slot];
+    ev(b, { t: 'say', text: `${u.kind === 'hero' ? 'You lose' : `${u.name} loses`} ${f.name ?? fxName(f.k)}.` });
     done++;
   }
   return done;
@@ -160,6 +164,8 @@ export interface HitOpt {
   crit?: number;
   critMul?: number;
   dot?: boolean;
+  /** Already went through resistance once. */
+  settled?: boolean;
   /** Skips sharing, sleep and other after-effects, so shared damage cannot loop. */
   plain?: boolean;
 }
@@ -187,11 +193,14 @@ export function damage(b: Battle, t: Unit, raw: number, o: HitOpt): { dealt: num
     t.used++;
   }
   const blocked = before - v;
-  v *= 1 - Math.max(-1, Math.min(B.resCap, resOf(t) + typeRes(t, o.types)));
+  if (!o.settled) v *= 1 - Math.max(-1, Math.min(B.resCap, resOf(t) + typeRes(t, o.types)));
   const st = t.fx.findIndex((f) => f.k === 'stone');
   if (st >= 0 && !o.dot && !o.plain && v > 0) {
-    v *= 1 + t.fx[st]!.n;
+    const stone = t.fx[st]!;
+    v *= 1 + stone.n;
     t.fx.splice(st, 1);
+    // it still owes the turn it has not lost yet
+    if (!stone.d?.from) addFx(b, t, { k: 'stun', n: 1, r: 2 });
     ev(b, { t: 'say', text: `${t.name} shatters!`, el: 'fossil' });
     ev(b, { t: 'boom', to: t.id, el: 'fossil', big: true });
   }

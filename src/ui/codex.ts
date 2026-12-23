@@ -19,7 +19,7 @@ const RULES: [string, string][] = [
   ['Elements', 'Use one element, or mix two or three into a new one. Fire, Water, Air, Earth, Void and Light make 41 in all, each with its own trick, summon and way of splitting.'],
   ['Binding cards', 'Sustain keeps a spell running and locks its mana. Trigger waits for the moment you choose. Vessel stores a cast in a gem to release later for free.'],
   ['Hidden moves', 'You cannot see what a boss will do next. Read cards, or Senses with Protection, show you.'],
-  ['Fights do not last forever', 'From round 12 the boss hits harder every round. Healing over and over in one turn fades, too.'],
+  ['Fights do not last forever', 'After round 12 the boss hits harder every round. Healing over and over in one turn fades, too.'],
 ];
 
 export function codexScreen(app: App): HTMLElement {

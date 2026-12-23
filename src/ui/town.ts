@@ -1,6 +1,6 @@
 // The town screen: a street of places, your everyday spells, and one small contest in each place per day.
-import { contest, crossed, priceAt, riddle, rivals, sleep, stock, strangers, townCast, townDrop, townSpend, townWhyNot, type Contest, type Rival } from '../core/town';
-import { costOf, nameOf, outsideText } from '../core/spell';
+import { contest, crossed, priceAt, riddle, rivals, sleep, stock, strangers, townCast, townDrop, townPrice, townSpend, townWhyNot, type Contest, type Rival } from '../core/town';
+import { nameOf, outsideText } from '../core/spell';
 import { chance, hash } from '../core/rng';
 import { ITEM } from '../data/gear';
 import { PLACE, PLACES, type PlaceId } from '../data/town';
@@ -15,6 +15,10 @@ import { spellCard } from './parts';
 let open: PlaceId | 'inn' | null = null;
 let result: { text: string; good: boolean } | null = null;
 let picked = -1;
+export const resetTown = (): void => {
+  open = result = null;
+  picked = -1;
+};
 
 const HOUSES: Record<PlaceId | 'inn' | 'yard', { x: number; w: number; h: number; wall: string; roof: string; name: string }> = {
   road: { x: 40, w: 120, h: 96, wall: '#c98f5a', roof: '#7a4a2f', name: 'Post Road' },
@@ -76,13 +80,13 @@ export function townScreen(app: App): HTMLElement {
   const mySpells = h('section', { class: 'town-spells' }, h('div', { class: 'ts-head' }, h('b', null, `Day ${t.day}`), h('span', { class: 'manabar', role: 'meter', 'aria-valuenow': t.mana, 'aria-valuemax': 100, 'aria-label': 'Mana for today' }, h('i', { style: `width:${t.mana}%` }), h('span', null, `${t.mana} mana left today`)), h('span', { class: 'gold' }, `${app.save.gold} gold`)),
     spells.map((sp, i) => {
       const f = t.fx.find((x) => x.slot === i), why = townWhyNot(t, spells, i);
-      return h('div', { class: 'ts-row' }, spellCard(sp, { active: !!f, extra: null }), f ? btn(f.left > 900 ? 'Let go' : `Active: ${f.left} job${f.left === 1 ? '' : 's'}`, () => (f.left > 900 ? (townDrop(t, i), app.persist(), app.render()) : undefined), 'quiet', { disabled: f.left < 900 }) : btn('Cast', () => {
+      return h('div', { class: 'ts-row' }, spellCard(sp, { active: !!f, cost: townPrice(sp).total }), f ? btn(f.left > 900 ? 'Let go' : `Active: ${f.left} job${f.left === 1 ? '' : 's'}`, () => (f.left > 900 ? (townDrop(t, i), app.persist(), app.render()) : undefined), 'quiet', { disabled: f.left < 900 }) : btn('Cast', () => {
         const e = townCast(t, spells, i);
         if (e) return sfx.no(), toast(e, true);
         sfx.cast(null);
         app.persist();
         app.render();
-      }, '', { disabled: !!why, tip: why || `${costOf(sp).total} mana. ${outsideText(sp).join('. ')}` }), btn('Edit', () => openBuilder(app, 'town', i), 'quiet'));
+      }, '', { disabled: !!why, tip: why || `${townPrice(sp).total} mana. ${outsideText(sp).join('. ')}` }), btn('Edit', () => openBuilder(app, 'town', i), 'quiet'), f && JSON.stringify(f.sp) !== JSON.stringify(sp) && h('small', { class: 'still' }, `You changed this slot. ${nameOf(f.sp)} is still running as you cast it.`));
     }));
 
   return h('main', { class: 'screen town' }, scene, h('div', { class: 'town-main' }, mySpells, h('section', { class: 'place' }, open === null ? h('div', null, h('h2', null, 'A small town with a troll problem'), h('p', null, 'Out here, spells are for living. Cast one on the left, then walk into a place and see what it gets you.'), h('p', null, 'Only the gap counts: your copies minus theirs. Gold buys supplies for your next fight.')) : open === 'inn' ? inn(app) : place(app, open))));
@@ -91,7 +95,7 @@ export function townScreen(app: App): HTMLElement {
 function inn(app: App): Child {
   const t = app.save.place;
   return [h('h2', null, 'The Inn'), h('p', null, '"Bed, soup, and no questions about the scorch marks."'), h('p', null, 'Sleeping starts a new day. Your mana refills, everyone in town changes their mind, and every place has work again. Sustained spells stay on and keep their mana locked.'), btn('Sleep until tomorrow', () => {
-    sleep(t, app.save.town);
+    sleep(t);
     result = null;
     app.persist();
     app.render();
@@ -100,15 +104,15 @@ function inn(app: App): Child {
 }
 
 function sums(c: Contest, unknown: boolean): Child {
-  return h('div', { class: 'sums' }, h('div', null, h('b', null, 'You'), c.lines.filter((l) => l.mine).map((l) => h('p', null, l.text, h('i', null, `+${l.n}`))), !c.lines.some((l) => l.mine) && h('p', { class: 'soft' }, 'No magic that helps here.'), h('p', { class: 'total' }, 'Total', h('i', null, c.mine))), h('div', null, h('b', null, 'Them'), c.lines.filter((l) => !l.mine).map((l) => h('p', null, l.text, h('i', null, unknown ? '?' : `${l.n > 0 ? '+' : ''}${l.n}`))), h('p', { class: 'total' }, 'Total', h('i', null, unknown ? '?' : c.theirs))));
+  return h('div', { class: 'sums' }, h('div', null, h('b', null, 'You'), c.lines.filter((l) => l.mine).map((l) => h('p', null, l.text, h('i', null, `+${l.n}`))), !c.lines.some((l) => l.mine) && h('p', { class: 'soft' }, 'No magic that helps here.'), h('p', { class: 'total' }, 'Total', h('i', null, c.mine))), h('div', null, h('b', null, 'Them'), c.lines.filter((l) => !l.mine && !(unknown && l.hidden)).map((l) => h('p', null, l.text, h('i', null, unknown ? '?' : `${l.n > 0 ? '+' : ''}${l.n}`))), h('p', { class: 'total' }, 'Total', h('i', null, unknown ? '?' : c.theirs))));
 }
 
 function place(app: App, id: PlaceId): Child {
-  const t = app.save.place, p = PLACE[id], spells = app.save.town;
+  const t = app.save.place, p = PLACE[id];
   const all = rivals(t, id);
   const done = !!t.done[id];
   // Read shows the numbers before you commit; locks and distances are plain to see
-  const canRead = t.fx.some((f) => spells[f.slot]?.sections.some((s) => (s.cards.read ?? 0) > 0));
+  const canRead = t.fx.some((f) => f.sp.sections.some((s) => (s.cards.read ?? 0) > 0));
   const known = id === 'tower' || id === 'road' || canRead || done;
   const head = [h('h2', null, p.name), h('p', { class: 'who' }, p.hello), h('p', null, p.how), result && h('p', { class: `outcome ${result.good ? 'good' : 'bad'}`, role: 'status' }, result.text)];
   const finish = (text: string, good: boolean, gold: number): void => {
@@ -120,7 +124,7 @@ function place(app: App, id: PlaceId): Child {
     app.render();
   };
   if (id === 'market') {
-    const c = contest(t, spells, id, all[0]!);
+    const c = contest(t, id, all[0]!);
     const price = (i: string): number => priceAt(ITEM[i]!.price, c.gap);
     return [head, sums(c, false), h('p', { class: 'deal' }, c.gap > 0 ? `She gives you ${Math.min(60, c.gap * 10)}% off.` : c.gap < 0 ? `She talks you up by ${Math.min(50, -c.gap * 10)}%.` : 'The price stands.', c.noticed && ' She saw the magic on you and braced for it. Hush would hide it.'),
       h('div', { class: 'wares' }, stock(t).map((i) => h('div', { class: 'ware' }, h('b', null, ITEM[i]!.name), h('span', null, ITEM[i]!.text), h('small', null, `You have ${app.save.bag[i] ?? 0}`), btn([c.gap !== 0 && h('s', null, ITEM[i]!.price), ` ${price(i)} gold`], () => {
@@ -135,13 +139,13 @@ function place(app: App, id: PlaceId): Child {
   }
   if (done) return [head, !result && h('p', { class: 'soft' }, 'You are done here for today. Sleep at the inn for a new day.')];
   const odds = (who: Rival, i: number, verb: string, go: (c: Contest) => void): Child => {
-    const c = contest(t, spells, id, who);
-    return h('div', { class: 'rival' }, h('div', { class: 'rival-top' }, h('b', null, who.note ? `${who.note} to ${who.name}` : who.name), h('span', null, known ? `needs ${who.level}` : '?'), h('span', { class: 'gold' }, `${who.pay} gold`)), h('small', null, `You bring ${c.mine}${c.noticed && known ? '. They notice your magic and brace.' : ''}`), btn(verb, () => go(c), '', { 'data-i': i }));
+    const c = contest(t, id, who);
+    return h('div', { class: 'rival' }, h('div', { class: 'rival-top' }, h('b', null, who.note ? `${who.note} to ${who.name}` : who.name), h('span', null, known ? `needs ${c.theirs}` : '?'), h('span', { class: 'gold' }, `${who.pay} gold`)), h('small', null, `You bring ${c.mine}${c.noticed && known ? '. They notice your magic and brace.' : ''}`), btn(verb, () => go(c), '', { 'data-i': i }));
   };
   if (id === 'tower') return [head, h('div', { class: 'rivals' }, all.map((w, i) => odds(w, i, 'Pick the lock', (c) => (c.gap >= 0 ? finish(`${w.name} clicks open.`, true, w.pay + c.gap * 5) : c.gap === -1 && chance({ rng: hash(`${t.seed}${t.day}${i}`) }, 0.4) ? finish(`${w.name} gives in on the very last pin.`, true, w.pay) : finish(`Your pick snaps in ${w.name.toLowerCase()}. It needed ${c.theirs}, you had ${c.mine}.`, false, 0)))))];
   if (id === 'road') return [head, h('div', { class: 'rivals' }, all.map((w, i) => odds(w, i, 'Take the parcel', (c) => (c.gap >= 2 ? finish(`You are in ${w.name} before the ink dries. Double pay.`, true, w.pay * 2) : c.gap >= 0 ? finish(`${w.note} delivered to ${w.name}, right on time.`, true, w.pay) : c.gap === -1 ? finish(`A little late to ${w.name}. Half pay.`, true, Math.round(w.pay / 2)) : finish(`By the time you reach ${w.name}, nobody wants the ${w.note.toLowerCase()} anymore.`, false, 0)))))];
   if (id === 'docks') return [head, h('div', { class: 'rivals' }, all.map((w, i) => odds(w, i, 'Sit down', (c) => (c.gap >= 0 ? finish(`${w.name} hits the barrel. The table goes quiet, then loud.`, true, w.pay + c.gap * 4) : finish(`${w.name} puts your arm down gently. ${c.theirs} against your ${c.mine}.`, false, 0)))))];
-  const c = contest(t, spells, id, all[0]!);
+  const c = contest(t, id, all[0]!);
   const cut = Math.max(0, c.gap);
   if (id === 'library') {
     const r = riddle(t);

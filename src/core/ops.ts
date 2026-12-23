@@ -4,6 +4,8 @@ import type { DmgType } from '../data/bosses';
 import { ELEMENT, type ElId, type OpId } from '../data/elements';
 import { fireShots, landHit, makeUnit } from './cast';
 import { chance, int, pick } from './rng';
+import { nameOf } from './spell';
+import { payout, wisp } from './battle';
 import type { Battle, Cast, Fx, FxKey, Unit } from './types';
 import { addFx, addShield, armorOf, boss, buildUp, canStrip, cleanse, damage, dropFx, ev, field, foes, gainMana, has, heal, hero, isBad, resOf, strip, typeRes } from './units';
 
@@ -33,6 +35,8 @@ interface OpDef {
   pre?: (b: Battle, h: Hit, p: P) => void;
   /** After a hit lands on a foe. */
   touch?: (b: Battle, h: Hit, p: P) => void;
+  /** After the hit that kills a foe. */
+  kill?: (b: Battle, h: Hit, p: P) => void;
   /** Once per cast of anything harmful or helpful. */
   cast?: (b: Battle, c: Cast, p: P, power: number) => void;
   /** When a buff or heal lands on you. */
@@ -54,6 +58,8 @@ function flipFx(b: Battle, u: Unit, bad: boolean): number {
 }
 
 const raw = (h: Hit): number => h.raw;
+/** Rounds an effect needs to reach this foe's next turn. */
+const thisTurn = (t: Unit): number => (t.cd.acted ? 2 : 1);
 
 export const OPS: Record<OpId, OpDef> = {
   burn: { touch: (b, h, p) => void addFx(b, h.t, { k: 'burn', n: (raw(h) * p.pct!) / p.r!, r: p.r!, el: h.c.el, d: { slot: h.c.slot } }) },
@@ -61,7 +67,7 @@ export const OPS: Record<OpId, OpDef> = {
   mend: { ally: (b, _c, u, p, power) => void heal(b, u, power * p.pct!, false) },
   reach: {},
   push: {
-    touch: (b, h, p) => void addFx(b, h.t, { k: 'pushed', n: p.n!, r: 1 }),
+    touch: (b, h, p) => void addFx(b, h.t, { k: 'pushed', n: p.n!, r: thisTurn(h.t) }),
     ally: (b, _c, u, p, _w, r, g) => void addFx(b, u, { k: 'evade', n: p.eva!, r, g }, true),
   },
   stagger: { touch: (b, h, p) => stagger(b, h.t, h.share * 100 * p.k!) },
@@ -71,7 +77,7 @@ export const OPS: Record<OpId, OpDef> = {
       if (h.t.shield <= 0 && !h.t.fx.some((f) => canStrip(f.k))) h.mult *= 1 + p.bare!;
     },
     touch: (b, h, p) => {
-      if (h.c.once.includes(h.t.id)) return;
+      if (h.t.hp <= 0 || h.c.once.includes(h.t.id)) return;
       h.c.once.push(h.t.id);
       strip(b, h.t, p.n!, Math.max(40, raw(h) * p.shield!));
     },
@@ -104,7 +110,7 @@ export const OPS: Record<OpId, OpDef> = {
     touch: (b, h, p) => {
       if (h.bounces < 4 && chance(b, p.ch!)) landHit(b, h.c, h.t, h.share * p.pct!, { bounces: h.bounces + 1, sure: true });
     },
-    ally: (b, _c, u, _p, power) => void addFx(b, u, { k: 'regen', n: Math.max(5, power * 0.15), r: 3, el: 'breath' }, true),
+    ally: (b, _c, u, _p, power, _r, g) => void addFx(b, u, { k: 'regen', n: Math.max(5, power * 0.15), r: 3, g, el: 'breath' }, true),
   },
   adapt: {
     pre: (_b, h, p) => {
@@ -200,7 +206,12 @@ export const OPS: Record<OpId, OpDef> = {
     },
     ally: (b, _c, u, _p, _w, r, g) => void addFx(b, u, { k: 'toll', n: 1, r, g }, true),
   },
-  wisp: { touch: (b, h, p) => void addFx(b, h.t, { k: 'wisp', n: p.dmg! * Math.min(2, 0.6 + h.share * 0.4), r: p.r!, el: h.c.el, d: { slot: h.c.slot, from: h.t.hp } }, true) },
+  wisp: {
+    touch: (b, h, p) => void addFx(b, h.t, { k: 'wisp', n: p.dmg! * Math.min(2, 0.6 + h.share * 0.4), r: p.r!, el: h.c.el, d: { slot: h.c.slot, from: h.t.hp } }, true),
+    kill: (b, h, p) => {
+      if (!has(h.t, 'wisp')) wisp(b, p.dmg! * Math.min(2, 0.6 + h.share * 0.4), h.c.slot);
+    },
+  },
   wish: {
     pre: (b, h, p) => {
       if (!chance(b, p.ch!)) return;
@@ -225,13 +236,16 @@ export const OPS: Record<OpId, OpDef> = {
       addFx(b, h.t, { k: 'gilded', n: p.mana!, r: p.r!, d: { from: Math.ceil((h.t.hp / h.t.max) * 10) } }, has(h.t, 'gilded'));
       b.gold += 1;
     },
+    kill: (b, h, p) => {
+      if (!has(h.t, 'gilded')) payout(b, p.kill!, 6);
+    },
     ally: (b, _c, u, _p, _w, r, g) => void addFx(b, u, { k: 'mana', n: 5, r, g }, true),
   },
   flip: {
     touch: (b, h, p) => {
-      if (h.c.once.includes(h.t.id)) return;
+      if (h.t.hp <= 0 || h.c.once.includes(h.t.id)) return;
       h.c.once.push(h.t.id);
-      if (!flipFx(b, h.t, false)) addFx(b, h.t, { k: 'weak', n: p.weak!, r: 1 });
+      if (!flipFx(b, h.t, false)) addFx(b, h.t, { k: 'weak', n: p.weak!, r: thisTurn(h.t) });
     },
     ally: (b, _c, u) => void flipFx(b, u, true),
   },
@@ -260,9 +274,9 @@ export const OPS: Record<OpId, OpDef> = {
   },
   dream: {
     touch: (b, h, p) => {
-      if (!has(h.t, 'asleep') && buildUp(b, h.t, 'sleep', h.share * 100 * p.k!)) addFx(b, h.t, { k: 'asleep', n: 0, r: b.busy ? 2 : 1 });
+      if (!has(h.t, 'asleep') && buildUp(b, h.t, 'sleep', h.share * 100 * p.k!)) addFx(b, h.t, { k: 'asleep', n: 0, r: thisTurn(h.t) });
     },
-    ally: (b, _c, u, _p, power) => void addFx(b, u, { k: 'regen', n: Math.max(6, power * 0.15), r: 3, el: 'dream' }, true),
+    ally: (b, _c, u, _p, power, _r, g) => void addFx(b, u, { k: 'regen', n: Math.max(6, power * 0.15), r: 3, g, el: 'dream' }, true),
   },
   lift: {
     touch: (b, h, p) => {
@@ -274,8 +288,8 @@ export const OPS: Record<OpId, OpDef> = {
     ally: (b, _c, u, p, _w, r, g) => void addFx(b, u, { k: 'float', n: p.eva!, r, g }, true),
   },
   seeds: {
-    ally: (b, _c, u, _p, power) => {
-      if (power > 0) addFx(b, u, { k: 'regen', n: power * 0.2, r: 2, el: 'dandelion' }, true);
+    ally: (b, _c, u, _p, power, _r, g) => {
+      if (power > 0) addFx(b, u, { k: 'regen', n: power * 0.2, r: 2, g, el: 'dandelion' }, true);
     },
   },
   phase: {
@@ -286,7 +300,8 @@ export const OPS: Record<OpId, OpDef> = {
   },
   delay: {
     cast: (b, c, p) => {
-      if (!c.copy) b.timeMana = Math.min(p.cap!, b.timeMana + (c.lasting ? 2 : p.mana!));
+      // once per spell; what a turret or creature does later brings a little more
+      if (!c.copy && !c.idx) b.timeMana = Math.min(p.cap!, b.timeMana + (c.from === 1 ? p.mana! : 2));
     },
     touch: (b, h, p) => {
       if (buildUp(b, h.t, 'delay', h.share * 100 * p.k!)) {
@@ -319,7 +334,11 @@ export const param = (el: ElId | null, op: OpId): P | undefined => (el ? (ELEMEN
 
 /** Blessings an element adds to anything helpful you cast on yourself. */
 export function blessAlly(b: Battle, c: Cast, u: Unit, power: number, r: number, g: string): void {
-  for (const { def, p } of opsOf(c.el)) def.ally?.(b, c, u, p, power, r, g);
+  // its own group, so it adds to the Skill cards instead of replacing them
+  const own = `${g}.el`;
+  for (const { def, p } of opsOf(c.el)) def.ally?.(b, c, u, p, power, r, own);
+  const sp = b.spells[c.slot];
+  for (const f of u.fx) if (f.g === own) (f.hush = c.hush), (f.name = sp ? nameOf(sp) : 'a spell'), (f.el ??= c.el);
 }
 export function castOps(b: Battle, c: Cast, power: number): void {
   for (const { def, p } of opsOf(c.el)) def.cast?.(b, c, p, power);
@@ -359,15 +378,17 @@ export function endVolley(b: Battle, c: Cast, target: Unit, shots: { t: number; 
     b.awake.push({ c: copy(), shots: shots.map((s) => s.share * aw.pct!), to: target.id, heal: 0, r: aw.r! });
     ev(b, { t: 'say', text: 'The spell gets up and looks around.', el: 'awakening' });
   }
-  if (c.blasts.length) {
-    const list = c.blasts.filter((x) => x.raw > 0);
-    c.blasts = [];
-    for (const x of list) {
-      const t = b.units.find((u) => u.id === x.u);
-      if (!t) continue;
-      ev(b, { t: 'boom', to: t.id, el: c.el, big: true });
-      for (const f of foes(b)) damage(b, f, f === t ? x.raw : x.raw * 0.5, { types: ELEMENT[c.el!].of, el: c.el, slot: c.slot });
-    }
+  blastAll(b, c);
+}
+/** The blasts a spell left on whoever it touched. One goes off even where the foe has already fallen. */
+export function blastAll(b: Battle, c: Cast): void {
+  const list = c.blasts.filter((x) => x.raw > 0);
+  c.blasts = [];
+  for (const x of list) {
+    const at = foes(b).find((u) => u.id === x.u) ?? foes(b)[0];
+    if (!at) return;
+    ev(b, { t: 'boom', to: at.id, el: c.el, big: true });
+    for (const f of foes(b)) damage(b, f, f.id === x.u ? x.raw : x.raw * 0.5, { types: ELEMENT[c.el!].of, el: c.el, slot: c.slot });
   }
 }
 
@@ -375,7 +396,7 @@ export function endVolley(b: Battle, c: Cast, target: Unit, shots: { t: number; 
 export function scatter(b: Battle, u: Unit): void {
   const p = param(u.p?.el ?? null, 'seeds');
   if (!p || !u.p || u.p.small || u.kind === 'trap' || u.kind === 'altar' || u.kind === 'wall') return;
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 2 && field(b).length < B.fieldMax; i++) {
     const x = makeUnit(b, u.kind, `Little ${u.name}`, u.key, Math.max(10, u.max * 0.25), 1, { ...u.p, small: true, share: u.p.share * 0.4, heal: u.p.heal * 0.4, next: [], lives: 0, age: 0, grown: 0 });
     b.units.push(x);
     ev(b, { t: 'spawn', unit: structuredClone(x) });

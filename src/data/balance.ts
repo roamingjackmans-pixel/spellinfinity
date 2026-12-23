@@ -32,7 +32,7 @@ export const B = {
   timeRounds: 3,
 
   skill: { weapon: 0.3, armor: 14, body: 1, mind: 9, voice: 0.3, senses: 0.12, craft: 0.2, stride: 0.09 },
-  hinder: { weapon: 0.12, armor: 12, body: 1, mind: 0.08, voice: 0.12, senses: 0.12, craft: 14, stride: 0.12 },
+  hinder: { weapon: 0.12, armor: 12, body: 1, mind: 0.08, voice: 0.16, senses: 0.12, craft: 14, stride: 0.12 },
   weaponDamage: 22, // extra per Strike hit, per Damage copy
   thorns: 0.3, // Armor + Damage
   reflect: 0.45, // Damage + Protection + Time

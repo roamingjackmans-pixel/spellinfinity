@@ -10,7 +10,7 @@ import { SKILLS } from '../data/cards';
 import { autoName, carrierOf, costOf, describe, elementOf, emptySpell, nameOf, opensChain, outsideText, problems, type Spell } from '../core/spell';
 import { sfx } from '../audio/audio';
 import { gearStats } from '../data/gear';
-import { TOWN_MANA } from '../core/town';
+import { TOWN_MANA, townPrice } from '../core/town';
 import type { App } from './app';
 import { btn, dialog, h, put, toast, type Child } from './dom';
 import { CAT_COLOR, CAT_NAME, cardIcon, gem, spellCard } from './parts';
@@ -40,12 +40,12 @@ export function builderScreen(app: App): HTMLElement {
     sec = 0;
     redo();
   };
-  const add = (id: CardId): void => {
+  const add = (id: CardId, at = sec): void => {
     const def = CARD[id];
-    const bag = def.whole ? sp.whole : sp.sections[sec]!.cards;
+    const bag = def.whole ? sp.whole : sp.sections[at]!.cards;
     if (def.cat === 'carrier') {
-      const had = carrierOf(sp.sections[sec]!);
-      if (had && had !== id) delete sp.sections[sec]!.cards[had];
+      const had = carrierOf(sp.sections[at]!);
+      if (had && had !== id) delete sp.sections[at]!.cards[had];
     }
     if (def.cat === 'binding') for (const b of ['sustain', 'trigger', 'vessel'] as const) if (b !== id) delete sp.whole[b];
     if ((bag[id] ?? 0) >= def.max) {
@@ -66,7 +66,7 @@ export function builderScreen(app: App): HTMLElement {
   // ---- top: which spell
   const top = h('div', { class: 'b-top' },
     h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Spell set' }, (['spells', 'town'] as const).map((k) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(kind === k), on: { click: () => ((kind = k), (slot = 0), (sec = 0), app.render()) } }, k === 'spells' ? 'Battle' : 'Town'))),
-    app.save[kind].map((s, i) => spellCard(s, { active: i === slot, onClick: () => ((slot = i), (sec = 0), app.render()) })),
+    app.save[kind].map((s, i) => spellCard(s, { cost: kind === 'town' ? townPrice(s).total : undefined, active: i === slot, onClick: () => ((slot = i), (sec = 0), app.render()) })),
     h('div', { class: 'b-tools' }, btn('Ready-made sets', () => presets(app), 'quiet'), btn('Saved spells', () => library(app, set), 'quiet')),
   );
 
@@ -79,10 +79,10 @@ export function builderScreen(app: App): HTMLElement {
   })))));
 
   // ---- middle: the spell on the table
-  const stack = (bag: Partial<Record<CardId, number>>, id: CardId, k: number): HTMLElement => h('div', { class: 'stack', style: `--c:${CAT_COLOR[CARD[id].cat]};--k:${k}` }, h('div', { class: 'stack-card' }, cardIcon(id, 46), h('b', null, CARD[id].name), h('span', { class: 'stack-k' }, k > 1 ? `x${k}` : '')), h('div', { class: 'stack-btns' }, btn('-', () => take(bag, id), 'tiny', { 'aria-label': `Remove one ${CARD[id].name}` }), btn('+', () => add(id), 'tiny', { 'aria-label': `Add one ${CARD[id].name}`, disabled: k >= CARD[id].max })));
+  const stack = (bag: Partial<Record<CardId, number>>, id: CardId, k: number, at = 0): HTMLElement => h('div', { class: 'stack', style: `--c:${CAT_COLOR[CARD[id].cat]};--k:${k}` }, h('div', { class: 'stack-card' }, cardIcon(id, 46), h('b', null, CARD[id].name), h('span', { class: 'stack-k' }, k > 1 ? `x${k}` : '')), h('div', { class: 'stack-btns' }, btn('-', () => take(bag, id), 'tiny', { 'aria-label': `Remove one ${CARD[id].name}` }), btn('+', () => add(id, at), 'tiny', { 'aria-label': `Add one ${CARD[id].name}`, disabled: k >= CARD[id].max })));
   const sections = sp.sections.map((s, i) => h('div', { class: `section ${i === sec ? 'on' : ''}`, on: { click: (e: Event) => { if (i !== sec && !(e.target as Element).closest('button')) (sec = i), app.render(); } } },
     h('div', { class: 'section-head' }, h('b', null, i === 0 ? 'Section 1' : `Then section ${i + 1}`), i !== sec && btn('Edit', () => ((sec = i), app.render()), 'tiny'), sp.sections.length > 1 && btn('Remove', () => (sp.sections.splice(i, 1), (sec = 0), redo()), 'tiny')),
-    h('div', { class: 'stacks' }, Object.entries(s.cards).filter(([, k]) => k).map(([id, k]) => stack((sec === i ? s : s).cards, id as CardId, k!)), !Object.values(s.cards).some(Boolean) && h('p', { class: 'hint' }, i === 0 ? 'Start with a Carrier card, then add what it should do.' : 'What happens when the section before it hits?'))));
+    h('div', { class: 'stacks' }, Object.entries(s.cards).filter(([, k]) => k).map(([id, k]) => stack(s.cards, id as CardId, k!, i)), !Object.values(s.cards).some(Boolean) && h('p', { class: 'hint' }, i === 0 ? 'Start with a Carrier card, then add what it should do.' : 'What happens when the section before it hits?'))));
   const last = sp.sections[sp.sections.length - 1]!;
   const whole = Object.entries(sp.whole).filter(([, k]) => k);
   const table = h('section', { class: 'table', 'aria-label': 'Your spell' }, sections,
@@ -104,14 +104,20 @@ export function builderScreen(app: App): HTMLElement {
     const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
     return h('button', { type: 'button', class: `orb ${on ? 'on' : ''}`, style: `left:${50 + Math.cos(a) * 38}%;top:${50 + Math.sin(a) * 38}%`, 'aria-pressed': String(on), 'data-el': b, tip: on ? `Take out ${ELEMENT[b].name}` : mix && sp.els.length ? `Add ${ELEMENT[b].name} to make ${ELEMENT[mix].name}` : ELEMENT[b].name, on: { click: () => toggle(b) } }, gem(b, 46), h('span', null, ELEMENT[b].name));
   }), h('div', { class: 'wheel-mid' }, gem(el, 74), h('b', null, el ? ELEMENT[el].name : 'No element')), btn('All 41', () => allElements(app, sp, redo), 'tiny quiet all41'));
-  const { total, lines } = costOf(sp);
+  const { total, lines } = kind === 'town' ? townPrice(sp) : costOf(sp);
   const bad = problems(sp);
   const max = kind === 'spells' ? gearStats(app.save.gear).mana : TOWN_MANA;
   const out = outsideText(sp);
   const est = kind === 'spells' && !bad.length ? trial(sp, app.save.gear, app.bossId) : null;
   const result = h('section', { class: 'result', 'aria-label': 'Result' }, wheel,
-    h('div', { class: 'r-head' }, h('input', { class: 'r-name', value: sp.name, placeholder: autoName(sp), maxlength: 28, 'aria-label': 'Spell name', on: { change: (e: Event) => ((sp.name = (e.target as HTMLInputElement).value), redo()) } }), h('span', { class: 'manacost big', tip: `${lines.map((l) => `${l.label}: ${l.value}`).join('\n')}\nTotal: ${total}` }, total)),
-    bad.length ? h('ul', { class: 'problems' }, bad.map((p) => h('li', null, p))) : h('p', { class: 'castable' }, total > max ? `Too expensive for your ${max} mana.` : kind === 'spells' ? `Castable ${Math.floor(max / Math.max(1, total))} time${Math.floor(max / Math.max(1, total)) === 1 ? '' : 's'} a turn with your ${max} mana.` : `Your town day has ${max} mana.`),
+    h('div', { class: 'r-head' }, h('input', { class: 'r-name', value: sp.name, placeholder: autoName(sp), maxlength: 28, 'aria-label': 'Spell name', on: { input: (e: Event) => {
+      // no redraw while typing: it would swallow the next click and lose the cursor
+      sp.name = (e.target as HTMLInputElement).value;
+      const shown = top.querySelector('.spellcard.active .sc-name');
+      if (shown) shown.textContent = nameOf(sp);
+      app.persist();
+    } } }), h('span', { class: 'manacost big', tip: `${lines.map((l) => `${l.label}: ${l.value}`).join('\n')}\nTotal: ${total}` }, total)),
+    bad.length ? h('ul', { class: 'problems' }, bad.map((p) => h('li', null, p))) : h('p', { class: 'castable' }, total > max ? `Too expensive for your ${max} mana.` : kind === 'spells' ? `Castable ${Math.floor(max / Math.max(1, total))} time${Math.floor(max / Math.max(1, total)) === 1 ? '' : 's'} a turn with your ${max} mana.` : `Your town day has ${max} mana.${sp.whole.thrift ? ' Thrift saves nothing here: nobody is in a hurry.' : ''}`),
     !bad.length && h('div', { class: 'tells' }, describe(sp).map((l) => h('p', null, l))),
     est && (est.later > 0 || est.why) && h('div', { class: 'est' }, h('label', null, 'One cast at ', h('select', { 'aria-label': 'Boss to measure against', on: { change: (e: Event) => ((app.bossId = (e.target as HTMLSelectElement).value), app.render()) } }, BOSSES.map((b) => h('option', { value: b.id, selected: b.id === app.bossId }, b.name)))), h('p', { tip: 'An average of a few practice casts with your gear, after armor, constitution and resistance.' }, est.why || (est.now > 0 && est.later <= est.now * 1.03 ? h('span', null, h('b', null, est.now), ` damage, ${(est.now / Math.max(1, total)).toFixed(1)} per mana`) : h('span', null, est.now > 0 ? [h('b', null, est.now), ' now, '] : null, h('b', null, est.later), ` within 3 rounds, ${(est.later / Math.max(1, total)).toFixed(1)} per mana`)))),
     el && h('p', { class: 'eltext' }, h('b', null, `${ELEMENT[el].name}. `), elementText(el), ' ', h('i', null, ELEMENT[el].lore)),

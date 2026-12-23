@@ -44,7 +44,7 @@ export function homeScreen(app: App): HTMLElement {
   const s = app.save, d = BOSS[app.bossId]!;
   const row = h('div', { class: 'bosses', role: 'radiogroup', 'aria-label': 'Choose a boss' }, BOSSES.map((b) => {
     const w = s.wins[b.id];
-    return h('button', { type: 'button', role: 'radio', 'aria-checked': String(b.id === d.id), class: `boss ${b.id === d.id ? 'on' : ''}`, 'data-boss': b.id, style: `--sky:${b.sky[1]}`, on: { click: () => ((app.bossId = b.id), sfx.click(), app.render()), dblclick: () => app.start(b.id) } }, portrait(b, 208, 122), h('span', { class: 'boss-name' }, b.name), h('span', { class: 'boss-sub' }, h('span', { class: 'level', 'aria-label': `Difficulty ${b.level} of 5` }, Array.from({ length: 5 }, (_v, i) => h('i', { class: i < b.level ? 'on' : '' }))), w ? h('span', { class: 'won' }, `Beaten, best ${w.rounds} rounds`) : ''));
+    return h('button', { type: 'button', role: 'radio', 'aria-checked': String(b.id === d.id), class: `boss ${b.id === d.id ? 'on' : ''}`, 'data-boss': b.id, style: `--sky:${b.sky[1]}`, on: { click: () => ((app.bossId = b.id), sfx.click(), app.render()), dblclick: () => app.start(b.id) } }, portrait(b, 208, 122), h('span', { class: 'boss-name' }, b.name), h('span', { class: 'boss-sub' }, h('span', { class: 'level', 'aria-label': `Difficulty ${b.level} of 5` }, Array.from({ length: 5 }, (_v, i) => h('i', { class: i < b.level ? 'on' : '' }))), w ? h('span', { class: 'won' }, `Beaten, best ${w.rounds} round${w.rounds === 1 ? '' : 's'}`) : ''));
   }));
 
   const stats = gearStats(s.gear);

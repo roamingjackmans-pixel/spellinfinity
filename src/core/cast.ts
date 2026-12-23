@@ -3,12 +3,12 @@ import { B } from '../data/balance';
 import type { DmgType } from '../data/bosses';
 import type { Skill } from '../data/cards';
 import { ELEMENT, type ElId, type Split } from '../data/elements';
-import { blessAlly, castOps, endVolley, growth, opsOf, param, scatter, stagger, toll, type Hit } from './ops';
+import { blastAll, blessAlly, castOps, endVolley, growth, opsOf, param, scatter, stagger, toll, type Hit } from './ops';
 import { ended, poke } from './battle';
 import { chance, int, pick } from './rng';
 import { carrierOf, elementOf, isHarmful, n, nameOf, skillsOf, type Section } from './spell';
 import type { Battle, Cast, Fx, FxKey, Persist, Unit, UnitKind } from './types';
-import { addFx, addShield, cleanse, damage, ev, evaOf, field, foes, has, heal, hero, mightOf, strip, sum, unit } from './units';
+import { addFx, addShield, cleanse, damage, ev, evaOf, field, foes, groupOf, has, heal, hero, mightOf, strip, sum, unit } from './units';
 
 export const typesOf = (el: ElId | null): DmgType[] => (el ? [...ELEMENT[el].of] : ['plain']);
 
@@ -28,6 +28,8 @@ interface LandOpt {
   fell?: boolean;
   /** Damage over this many rounds instead of now. */
   dot?: number;
+  /** Close enough for the foe's spikes to reach you. */
+  melee?: boolean;
   /** Carries touch effects at this share without damage. */
   soft?: boolean;
   sec?: Section;
@@ -36,7 +38,10 @@ interface LandOpt {
 export function landHit(b: Battle, c: Cast, t: Unit, share: number, o: LandOpt = {}): void {
   if (t.hp <= 0 || b.over || b.depth > 24) return;
   if (param(c.el, 'meteor') && !o.fell && !o.soft && share > 0) {
-    b.falling.push({ c: { ...c, blasts: [], once: [] }, to: t.id, share, meteor: true });
+    // Break, Read and penalties ride on the first rock only
+    const first = !c.once.includes(-t.id);
+    if (first) c.once.push(-t.id);
+    b.falling.push({ c: { ...c, blasts: [], once: [] }, to: t.id, share, meteor: true, ...(first && o.sec ? { sec: o.sec } : {}), ...(o.dot ? { dot: o.dot } : {}) });
     c.next = [];
     return;
   }
@@ -54,31 +59,37 @@ export function landHit(b: Battle, c: Cast, t: Unit, share: number, o: LandOpt =
   if (o.dot) addFx(b, t, { k: 'burn', n: h.raw * B.dotShare, r: o.dot, el: c.el, d: { slot: c.slot } });
   else if (!o.soft && h.raw > 0) h.dealt = damage(b, t, h.raw, { types: h.types, el: c.el, from: me, slot: c.slot, pierce: h.pierce, worn: h.worn, ignoreShield: h.ignoreShield, crit: h.crit, critMul: sum(me, 'keen') }).dealt;
   if (o.sec) sectionTouch(b, c, t, o.sec);
-  if (t.hp > 0 || c.el === 'elixir') for (const { def, p } of ops) def.touch?.(b, h, p);
+  const killed = t.hp <= 0 && h.dealt > 0;
+  if (t.hp > 0 || killed) for (const { def, p } of ops) def.touch?.(b, h, p);
+  if (killed && t.kind !== 'boss') for (const { def, p } of ops) def.kill?.(b, h, p);
+  const spikes = o.melee ? sum(t, 'thorns') : 0;
+  if (spikes && h.dealt) damage(b, me, h.dealt * spikes, { types: ['plain'], plain: true, from: t });
   if (c.leech && h.dealt) heal(b, me, h.dealt * c.leech, false);
   if (c.next.length) {
     const [nx, ...rest] = c.next;
     c.next = [];
-    resolve(b, { ...c, next: [], blasts: [], once: [], copy: false, lasting: false, pierce: 0, sure: false, wave: false, speed: 1, idx: c.idx + 1 }, nx!, rest, t.hp > 0 ? t : null, true);
+    resolve(b, { ...c, el: c.nextEl !== undefined ? c.nextEl : c.el, pow: c.nextPow ?? c.pow, nextEl: undefined, nextPow: undefined, next: [], blasts: [], once: [], copy: false, lasting: false, pierce: 0, sure: false, wave: false, speed: 1, idx: c.idx + 1 }, nx!, rest, t.hp > 0 ? t : null, true);
   }
   b.depth--;
 }
 
 /** Skill penalties, Break and Read when a harmful spell lands. */
 function sectionTouch(b: Battle, c: Cast, t: Unit, s: Section): void {
-  const brk = n(s, 'break');
-  if (brk) strip(b, t, brk, B.breakShield);
+  // several shots of one spell still break only once per foe
+  const brk = c.once.includes(-t.id) ? 0 : n(s, 'break');
+  if (brk) c.once.push(-t.id), strip(b, t, brk, B.breakShield);
   if (n(s, 'read')) reveal(b, n(s, 'read'));
   if (!n(s, 'damage')) {
     if (n(s, 'time') && !n(s, 'protection')) addFx(b, t, { k: 'weak', n: B.hindrance * n(s, 'time'), r: B.rounds });
     return;
   }
-  const r = B.rounds + n(s, 'time') * B.timeRounds;
+  const r = B.rounds + n(s, 'time') * B.timeRounds + (param(c.el, 'tough')?.r ?? 0);
   const H = B.hinder;
-  const put = (k: FxKey, v: number): void => void addFx(b, t, { k, n: v, r, g: `foe${c.slot}.${k}` });
   for (const sk of skillsOf(s)) {
+    const put = (k: FxKey, v: number): void => void addFx(b, t, { k, n: v, r, g: `foe${c.slot}.${sk}` });
     const q = n(s, sk);
-    if (sk === 'weapon' || sk === 'voice') put('weak', H[sk] * q);
+    if (sk === 'weapon') put('weak', H.weapon * q);
+    else if (sk === 'voice') put('hushed', H.voice * q);
     else if (sk === 'armor') put('brittle', H.armor * q);
     else if (sk === 'body') put('worn', H.body * q);
     else if (sk === 'mind') put('frail', H.mind * q);
@@ -94,7 +105,8 @@ function sectionTouch(b: Battle, c: Cast, t: Unit, s: Section): void {
   }
 }
 export function reveal(b: Battle, copies: number): void {
-  b.shown = Math.max(b.shown, b.round + copies - 1);
+  // read while the foes are already moving, it tells you about the round after
+  b.shown = Math.max(b.shown, b.round + copies - 1 + (b.busy ? 1 : 0));
   b.scanned = true;
   ev(b, { t: 'say', text: 'You read the foe: its next move is clear.' });
 }
@@ -126,6 +138,15 @@ export function fireShots(b: Battle, c: Cast, list: { t: number; share: number }
   }
 }
 
+/** What an element's way of splitting adds to every shot. Once per volley. */
+function splitPerks(c: Cast): void {
+  const sp = c.el ? ELEMENT[c.el].split : PLAIN;
+  if (sp.sure) c.sure = true;
+  c.crit += sp.crit ?? 0;
+  c.pierce = Math.max(c.pierce, sp.pierce ?? 0);
+  c.leech += sp.heal ?? 0;
+}
+
 const PLAIN: Split = { name: 'Shots', text: '', w: [1], to: 'focus' };
 export function splitShots(b: Battle, c: Cast, share: number, copies: number, target: Unit): { now: { t: number; share: number }[]; late: { t: number; share: number }[] } {
   const sp = c.el ? ELEMENT[c.el].split : PLAIN;
@@ -137,10 +158,6 @@ export function splitShots(b: Battle, c: Cast, share: number, copies: number, ta
     const t = sp.to === 'focus' ? target : sp.to === 'fan' ? fs[(start + i) % fs.length]! : fs[int(b, fs.length)]!;
     return { t: t.id, share: share * B.shotShare * w };
   });
-  if (sp.sure) c.sure = true;
-  if (sp.crit) c.crit += sp.crit;
-  if (sp.pierce) c.pierce = Math.max(c.pierce, sp.pierce);
-  if (sp.heal) c.leech += sp.heal;
   const cut = sp.late ? Math.ceil(count / 2) : count;
   return { now: shots.slice(0, cut), late: shots.slice(cut) };
 }
@@ -185,7 +202,8 @@ export function resolve(b: Battle, c: Cast, s: Section, rest: Section[], target:
     targets = [main, ...foes(b).filter((f) => f !== main)];
     if (targets.length > 1) share *= 0.6;
   }
-  const o: LandOpt = { sec: s, ...(hurts ? (t && !n(s, 'protection') ? { dot: B.dotRounds * t } : {}) : { soft: true }) };
+  if (n(s, 'spray')) splitPerks(c);
+  const o: LandOpt = { sec: s, ...(kind === 'touch' && !param(c.el, 'reach') ? { melee: true } : {}), ...(hurts ? (t && !n(s, 'protection') ? { dot: B.dotRounds * t } : {}) : { soft: true }) };
   castOps(b, c, hurts ? share * B.power * c.pow : 0);
   const all: { t: number; share: number }[] = [];
   const late: { t: number; share: number }[] = [];
@@ -202,14 +220,16 @@ export function resolve(b: Battle, c: Cast, s: Section, rest: Section[], target:
       if (u) ev(b, { t: 'shot', from: chained ? main.id : c.from, to: u.id, el: c.el, form: 'area', w: x.share }), landHit(b, c, u, x.share, o);
     }
   } else fireShots(b, c, all, main, n(s, 'ricochet'), o);
-  for (const x of late) b.falling.push({ c: { ...c, next: [], blasts: [], once: [] }, to: x.t, share: x.share, meteor: false });
+  for (const x of late) b.falling.push({ c: { ...c, next: [], blasts: [], once: [...c.once] }, to: x.t, share: x.share, meteor: false, sec: s, ...(o.dot ? { dot: o.dot } : {}), ...(o.soft ? { soft: true } : {}) });
   if (hurts) endVolley(b, c, main, all);
 }
 
 /** A buff on one of your creatures or buildings. */
 function allyBuff(b: Battle, u: Unit, s: Section): void {
   const r = B.rounds + n(s, 'time') * B.timeRounds;
-  if (n(s, 'protection')) heal(b, u, n(s, 'protection') * B.power * 0.6);
+  const p = n(s, 'protection'), t = n(s, 'time');
+  if (p && t && !skillsOf(s).length) addFx(b, u, n(s, 'damage') ? { k: 'thorns', n: B.reflect * n(s, 'damage'), r } : { k: 'resist', n: B.resist * p, r });
+  else if (p) heal(b, u, p * B.power * 0.6);
   if (n(s, 'weapon')) addFx(b, u, { k: 'might', n: B.skill.weapon * n(s, 'weapon'), r });
   if (n(s, 'armor')) addFx(b, u, { k: 'fort', n: B.skill.armor * n(s, 'armor'), r });
   if (n(s, 'stride')) addFx(b, u, { k: 'evade', n: B.skill.stride * n(s, 'stride'), r });
@@ -226,15 +246,19 @@ export function selfCast(b: Battle, c: Cast, s: Section, u: Unit, how: 'self' | 
   const r = sustain ? 999 : B.rounds + t * B.timeRounds + (param(c.el, 'tough')?.r ?? 0);
   const name = sp ? nameOf(sp) : 'a spell';
   const skills = skillsOf(s);
-  u.fx = u.fx.filter((f) => f.g !== g);
-  const put = (k: FxKey, v: number, d2?: Fx['d']): void => void addFx(b, u, { k, n: v, r, g, name, el: c.el, hush: c.hush, ...(d2 ? { d: d2 } : {}) });
+  u.fx = u.fx.filter((f) => !f.g || groupOf(f.g) !== g);
+  // every Skill card keeps its own effect, so two cards that share one add up
+  let from = '';
+  const put = (k: FxKey, v: number, d2?: Fx['d']): void => void addFx(b, u, { k, n: v, r, g: `${g}${from}`, name, el: c.el, hush: c.hush, ...(d2 ? { d: d2 } : {}) });
   const S = B.skill;
   let power = 0;
   for (const k of skills) {
     const q = n(s, k) * m;
     power += n(s, k) * 14;
+    from = `.${k}`;
     applySkill(k, q);
   }
+  from = '';
   function applySkill(k: Skill, q: number): void {
     const foe = unit(b, b.focus) ?? foes(b)[0];
     if (k === 'weapon') {
@@ -255,7 +279,7 @@ export function selfCast(b: Battle, c: Cast, s: Section, u: Unit, how: 'self' | 
     } else if (k === 'mind') {
       put('mana', Math.round(S.mind * q));
       if (d && foe) stagger(b, foe, 45 * d);
-      if (p) addFx(b, u, { k: 'ward', n: p, r, g: `${g}w`, name });
+      if (p) addFx(b, u, { k: 'ward', n: p, r, g: `${g}.mind`, name, hush: c.hush });
     } else if (k === 'voice') {
       put('lead', S.voice * q);
       if (d) for (const f of foes(b)) addFx(b, f, { k: 'weak', n: 0.08 * d, r: B.rounds, g: `voice${c.slot}` });
@@ -263,7 +287,7 @@ export function selfCast(b: Battle, c: Cast, s: Section, u: Unit, how: 'self' | 
     } else if (k === 'senses') {
       put('focus', S.senses * q);
       if (d) put('keen', B.keen * d * m);
-      if (p) put('foresight', 1);
+      if (p) put('foresight', 1), reveal(b, 1);
     } else if (k === 'craft') {
       put('craft', S.craft * q);
       if (d && foe) addFx(b, foe, { k: 'brittle', n: 10 * d, r: B.rounds, g: `craft${c.slot}` });
@@ -287,7 +311,7 @@ export function selfCast(b: Battle, c: Cast, s: Section, u: Unit, how: 'self' | 
       if (aw && !c.copy && b.awake.length < aw.max!) b.awake.push({ c: { ...c, copy: true, next: [], blasts: [], once: [] }, shots: [], to: 0, heal: v * aw.pct!, r: aw.r! });
     } else if (t) put('might', B.hindrance * t * m), (power += 10 * t);
   }
-  if (n(s, 'ward')) addFx(b, u, { k: 'ward', n: n(s, 'ward'), r: sustain ? 999 : r, g: `${g}w`, name }), (power += 10);
+  if (n(s, 'ward')) addFx(b, u, { k: 'ward', n: n(s, 'ward'), r, g: `${g}.ward`, name, hush: c.hush }), (power += 10);
   if (n(s, 'read')) reveal(b, n(s, 'read'));
   if (n(s, 'break')) cleanse(b, u, n(s, 'break'));
   if (c.el) {
@@ -312,7 +336,7 @@ function place(b: Battle, c: Cast, s: Section, kind: 'wall' | 'trap' | 'summon' 
   const sp = b.spells[c.slot];
   const sustain = !!sp?.whole.sustain && c.idx === 0;
   const el = c.el ? ELEMENT[c.el] : null;
-  const ttl = sustain ? 999 : (kind === 'wall' ? B.zoneRounds : B.rounds) + t * B.timeRounds + (tough?.r ?? 0);
+  const ttl = sustain ? 999 : (kind === 'wall' ? B.zoneRounds : B.rounds) + t * B.timeRounds + (tough?.r ?? 0) + (kind === 'altar' ? B.altarUses * (k - 1) : 0);
   const hpMul = (1 + (tough?.hp ?? 0)) * (1 + craft) * c.pow;
   const per: Persist = { slot: c.slot, el: c.el, share: 0, shots: 1, heal: 0, sec: s, next: c.next, uses: 1, pow: c.pow * (1 + craft), hush: c.hush, guard: false, lvl: k, age: 0, lives: param(c.el, 'again') || param(c.el, 'pour') ? 1 : 0, grown: 0, acc: 0 };
   c.next = [];
@@ -338,8 +362,7 @@ function place(b: Battle, c: Cast, s: Section, kind: 'wall' | 'trap' | 'summon' 
     per.share = d * B.trapDamage;
     per.heal = p * B.power * 0.6;
   } else per.uses = B.altarUses * k;
-  const mine = field(b).filter((f) => !f.p?.small);
-  if (mine.length >= B.fieldMax) ended(b, mine.find((f) => f.ttl < 900) ?? mine[0]!, true);
+  for (let mine = field(b); mine.length >= B.fieldMax; mine = field(b)) ended(b, mine.find((f) => f.p?.small) ?? mine.find((f) => f.ttl < 900) ?? mine[0]!, true, true);
   const u = makeUnit(b, kind, name, c.el ?? 'plain', hp * hpMul, ttl, per);
   if (kind === 'summon') {
     if (n(s, 'armor')) u.armor += B.skill.armor * n(s, 'armor');
@@ -395,6 +418,7 @@ export function alliesAct(b: Battle): void {
       p.acc -= k;
       const list: { t: number; share: number }[] = [];
       const spray = n(p.sec, 'spray');
+      if (spray) splitPerks(c);
       if (n(p.sec, 'homing')) c.sure = true;
       for (let i = 0; i < k; i++) list.push(...(spray ? ((x) => [...x.now, ...x.late])(splitShots(b, c, p.share, spray, target)) : [{ t: target.id, share: p.share }]));
       castOps(b, c, p.share * B.power * k * 0.6);
@@ -403,7 +427,7 @@ export function alliesAct(b: Battle): void {
       endVolley(b, c, target, list);
       if (p.heal) for (let i = 0; i < k; i++) heal(b, hero(b), p.heal * c.pow, false);
       if (n(p.sec, 'break')) strip(b, target, n(p.sec, 'break'), B.breakShield);
-      if (n(p.sec, 'read')) reveal(b, 2);
+      if (n(p.sec, 'read')) reveal(b, 1);
     } else {
       const twice = p.trait === 'swift';
       const list = Array.from({ length: twice ? 2 : 1 }, () => ({ t: target.id, share: p.share * p.shots * (twice ? 0.6 : 1) }));
@@ -462,6 +486,7 @@ export function strike(b: Battle, t: Unit): void {
   const c = makeCast(b, hook?.d?.slot ?? imb?.d?.slot ?? -1, el, { pow: 1, from: me.id, lasting: true, speed: 1 });
   c.slot = ws[0]?.d?.slot ?? -1;
   c.sure = ws.some((f) => f.d?.homing);
+  if (spray) splitPerks(c);
   const share = (w.dmg * mult + extra / w.hits) / B.power;
   ev(b, { t: 'strike', u: me.id, to: t.id, el });
   const list: { t: number; share: number }[] = [];
@@ -473,6 +498,9 @@ export function strike(b: Battle, t: Unit): void {
     c.next = hook.d.next;
     c.slot = hook.d.slot ?? -1;
     c.idx = hook.d.from ?? 0;
+    // the chained section belongs to the spell that primed the blade
+    c.nextEl = hook.el ?? null;
+    c.nextPow = b.perks.includes('power') ? 1.12 : 1;
     hook.d.next = [];
   }
   const meteor = param(el, 'meteor');
@@ -480,7 +508,7 @@ export function strike(b: Battle, t: Unit): void {
     let x = unit(b, s.t);
     if (!x || x.hp <= 0) x = foes(b)[0];
     if (!x) break;
-    landHit(b, c, x, s.share, meteor ? { fell: true, sure: false } : {});
+    landHit(b, c, x, s.share, { melee: !w.far, ...(meteor ? { fell: true, sure: false } : {}) });
     let cur = x, sh = s.share;
     for (let i = 0; i < ric; i++) {
       const y = another(b, cur);
@@ -508,7 +536,11 @@ export function answerOnce(b: Battle, by: Unit): void {
   const me = hero(b);
   if (by.hp <= 0 || me.hp <= 0) return;
   const arm = [...me.fx].reverse().find((f) => f.k === 'imbue' && f.d?.arm);
-  if (arm?.el) landHit(b, makeCast(b, Number(arm.g?.split('.')[0] ?? -1), arm.el, { lasting: true, copy: true, pow: 1 }), by, arm.n * 0.45, { sure: true, fell: true });
+  if (arm?.el) {
+    const c = makeCast(b, Number(arm.g?.split('.')[0] ?? -1), arm.el, { lasting: true, copy: true, pow: 1 });
+    landHit(b, c, by, arm.n * 0.45, { sure: true, fell: true });
+    blastAll(b, c);
+  }
   if (has(me, 'toll')) toll(b, -1);
   const hook = me.fx.find((f) => f.k === 'hook' && f.d?.next?.length);
   if (hook?.d?.next) {

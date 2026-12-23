@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contest, crossed, newTown, priceAt, riddle, rivals, sleep, stock, strangers, townCast, townDrop, townSpend, townWhyNot, TOWN_MANA } from '../../src/core/town';
+import { contest, crossed, newTown, priceAt, riddle, rivals, sleep, stock, strangers, townCast, townDrop, townPrice, townSpend, townWhyNot, TOWN_MANA } from '../../src/core/town';
 import { costOf, emptySpell, problems, type Spell } from '../../src/core/spell';
 import { PLACES } from '../../src/data/town';
 import { sp, TOWN_PRESETS } from '../../src/data/presets';
@@ -17,17 +17,26 @@ describe('town', () => {
   it('only the gap counts, and the element suits one place', () => {
     const t = newTown(5);
     const spells = set(sp('', [], [{ self: 1, voice: 3 }]), sp('', ['light', 'fire'], [{ self: 1, voice: 1 }]));
-    expect(contest(t, spells, 'market', who(2)).gap).toBe(-2);
+    expect(contest(t, 'market', who(2)).gap).toBe(-2);
     expect(townCast(t, spells, 0)).toBe('');
-    expect(contest(t, spells, 'market', who(2)).gap).toBe(1);
-    expect(contest(t, spells, 'docks', who(2)).mine).toBe(0);
+    expect(contest(t, 'market', who(2)).gap).toBe(1);
+    expect(contest(t, 'docks', who(2)).mine).toBe(0);
   });
   it('Read above your Hush makes them brace; Hush hides it', () => {
+    const loud = newTown(5), quiet = newTown(5);
+    townCast(loud, set(sp('', [], [{ self: 1, voice: 2 }])), 0);
+    townCast(quiet, set(sp('', [], [{ self: 1, voice: 2 }], { hush: 1 })), 0);
+    expect(contest(loud, 'market', who(1, 1, 2)).theirs).toBe(3);
+    expect(contest(quiet, 'market', who(1, 1, 2)).theirs).toBe(1);
+  });
+  it('rewriting a slot does not change the spell already running, and Thrift saves nothing', () => {
     const t = newTown(5);
-    const loud = set(sp('', [], [{ self: 1, voice: 2 }])), quiet = set(sp('', [], [{ self: 1, voice: 2 }], { hush: 1 }));
-    townCast(t, loud, 0);
-    expect(contest(t, loud, 'market', who(1, 1, 2)).theirs).toBe(3);
-    expect(contest(t, quiet, 'market', who(1, 1, 2)).theirs).toBe(1);
+    const spells = set(sp('', [], [{ self: 1, voice: 1 }], { sustain: 1 }));
+    townCast(t, spells, 0);
+    spells[0]!.sections[0]!.cards.voice = 5;
+    expect(contest(t, 'market', who(2)).mine).toBe(1);
+    const cheap = sp('', [], [{ self: 1, voice: 3 }], { thrift: 2 });
+    expect(townPrice(cheap).total).toBe(costOf(sp('', [], [{ self: 1, voice: 3 }])).total);
   });
   it('spells pay mana, last one job, longer with Time, and stay with Sustain', () => {
     const t = newTown(5);
@@ -39,7 +48,7 @@ describe('town', () => {
     expect(t.fx.map((f) => f.slot)).toEqual([1, 2]);
     townSpend(t, 'docks'), townSpend(t, 'road');
     expect(t.fx.map((f) => f.slot)).toEqual([2]);
-    sleep(t, spells);
+    sleep(t);
     expect(t.done).toEqual({});
     expect(t.mana).toBe(TOWN_MANA - costOf(spells[2]!).total);
     townDrop(t, 2);

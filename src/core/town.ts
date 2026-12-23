@@ -7,6 +7,8 @@ import { carrierOf, costOf, elementOf, n, nameOf, problems, type Spell } from '.
 
 export interface TownFx {
   slot: number;
+  /** The spell as it was cast. Rewriting the slot afterwards changes nothing until the next cast. */
+  sp: Spell;
   /** Jobs left. 999 = sustained. */
   left: number;
 }
@@ -29,17 +31,18 @@ export interface Aura {
   brk: number;
   /** The most visible spell decides what others notice. 99 when nothing is active. */
   hush: number;
-  els: { slot: number; el: NonNullable<ReturnType<typeof elementOf>> }[];
+  els: { sp: Spell; el: NonNullable<ReturnType<typeof elementOf>> }[];
 }
-export function auraOf(t: Town, spells: Spell[]): Aura {
+/** Town prices: there is no turn to wait for out here, so Thrift takes nothing off. */
+export const townPrice = (sp: Spell): ReturnType<typeof costOf> => costOf({ ...sp, whole: { ...sp.whole, thrift: 0 } });
+export function auraOf(t: Town): Aura {
   const zero = (): Record<Skill, number> => Object.fromEntries(SKILLS.map((s) => [s, 0])) as Record<Skill, number>;
   const a: Aura = { skill: zero(), hinder: zero(), ward: 0, read: 0, brk: 0, hush: 99, els: [] };
   for (const f of t.fx) {
-    const sp = spells[f.slot];
-    if (!sp) continue;
+    const sp = f.sp;
     a.hush = Math.min(a.hush, sp.whole.hush ?? 0);
     const el = elementOf(sp);
-    if (el) a.els.push({ slot: f.slot, el });
+    if (el) a.els.push({ sp, el });
     for (const s of sp.sections) {
       const foe = carrierOf(s) !== 'self' && n(s, 'damage') > 0;
       for (const k of SKILLS) a[foe ? 'hinder' : 'skill'][k] += n(s, k);
@@ -85,12 +88,13 @@ export interface Contest {
   mine: number;
   theirs: number;
   gap: number;
-  lines: { text: string; n: number; mine: boolean }[];
+  /** hidden: only Read shows that this line exists. */
+  lines: { text: string; n: number; mine: boolean; hidden?: boolean }[];
   noticed: boolean;
 }
 /** The whole sum, line by line, so the player can see why. */
-export function contest(t: Town, spells: Spell[], place: PlaceId, who: Rival): Contest {
-  const a = auraOf(t, spells);
+export function contest(t: Town, place: PlaceId, who: Rival): Contest {
+  const a = auraOf(t);
   const k = PLACE[place].skill;
   const lines: Contest['lines'] = [];
   const add = (text: string, v: number, mine: boolean): void => {
@@ -99,11 +103,11 @@ export function contest(t: Town, spells: Spell[], place: PlaceId, who: Rival): C
   const label = k[0]!.toUpperCase() + k.slice(1);
   add(`Your ${label}`, a.skill[k], true);
   const best = a.els.filter((e) => LOVES[e.el][0] === place).sort((x, y) => LOVES[y.el][1] - LOVES[x.el][1])[0];
-  if (best) add(`${nameOf(spells[best.slot]!)} suits this place`, LOVES[best.el][1], true);
+  if (best) add(`${nameOf(best.sp)} suits this place`, LOVES[best.el][1], true);
   let theirs = who.level;
   add(`${who.name}`, who.level, false);
   const noticed = who.guard > 0 && t.fx.length > 0 && who.read > a.hush;
-  if (noticed) add('Notices your magic and braces', who.guard, false), (theirs += who.guard);
+  if (noticed) lines.push({ text: 'Notices your magic and braces', n: who.guard, mine: false, hidden: true }), (theirs += who.guard);
   const cut = (text: string, v: number): void => {
     const c = Math.min(theirs, v);
     if (c > 0) add(text, -c, false), (theirs -= c);
@@ -121,7 +125,7 @@ export function townWhyNot(t: Town, spells: Spell[], slot: number): string {
   const p = problems(sp)[0];
   if (p) return p;
   if (t.fx.some((f) => f.slot === slot)) return 'Already active.';
-  const c = costOf(sp).total;
+  const c = townPrice(sp).total;
   return c > t.mana ? `Needs ${c} mana. You have ${t.mana}. Sleep at the inn to refill.` : '';
 }
 /** Casts an everyday spell. It lasts for the next job, plus two for each Time card. */
@@ -129,9 +133,9 @@ export function townCast(t: Town, spells: Spell[], slot: number): string {
   const why = townWhyNot(t, spells, slot);
   if (why) return why;
   const sp = spells[slot]!;
-  t.mana -= costOf(sp).total;
+  t.mana -= townPrice(sp).total;
   const time = sp.sections.reduce((a, s) => a + n(s, 'time'), 0);
-  t.fx.push({ slot, left: sp.whole.sustain ? 999 : 1 + 2 * time });
+  t.fx.push({ slot, sp: structuredClone(sp), left: sp.whole.sustain ? 999 : 1 + 2 * time });
   return '';
 }
 export function townDrop(t: Town, slot: number): void {
@@ -144,11 +148,11 @@ export function townSpend(t: Town, place: PlaceId): void {
   t.fx = t.fx.filter((f) => f.left > 0);
 }
 /** Sleep: a new day, new people, full mana minus what sustained spells lock. */
-export function sleep(t: Town, spells: Spell[]): void {
+export function sleep(t: Town): void {
   t.day++;
   t.done = {};
-  t.fx = t.fx.filter((f) => f.left > 900 && spells[f.slot]);
-  t.mana = Math.max(0, TOWN_MANA - t.fx.reduce((a, f) => a + costOf(spells[f.slot]!).total, 0));
+  t.fx = t.fx.filter((f) => f.left > 900);
+  t.mana = Math.max(0, TOWN_MANA - t.fx.reduce((a, f) => a + townPrice(f.sp).total, 0));
 }
 
 export const priceAt = (base: number, gap: number): number => Math.max(1, Math.round(base * (1 - 0.1 * Math.max(-5, Math.min(6, gap)))));

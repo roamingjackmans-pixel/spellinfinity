@@ -90,6 +90,9 @@ export class Stage {
   private popN = 0;
   speed = 1;
   calm = false;
+  paused = false;
+  /** How much of the bottom the panels cover, in page pixels. */
+  floor = 0;
   hover = 0;
   /** Called as each event starts, so the panels and the log keep pace with the picture. */
   onEvent: (e: Ev) => void = () => {};
@@ -115,7 +118,7 @@ export class Stage {
       this.slow = this.slow * 0.96 + (now - this.last > 26 ? 0.04 : 0);
       if (this.slow > 0.6 && this.quality > 0.6) (this.quality -= 0.2), (this.slow = 0), this.resize();
       this.last = now;
-      this.step(dt);
+      if (!this.paused) this.step(dt);
       this.draw();
       this.frames++;
     };
@@ -136,6 +139,8 @@ export class Stage {
     this.scale = Math.min(w / W, h / H);
     this.ox = (w - W * this.scale) / 2;
     this.oy = h - H * this.scale;
+    // on a low window the panels would cover everyone's feet and names, so the ground moves up
+    this.oy -= Math.max(0, Math.min(120 * this.scale, (GROUND + 62) * this.scale + this.oy - (h - this.floor * dpr)));
     this.bg = null;
   }
 
@@ -382,7 +387,7 @@ export class Stage {
   private draw(): void {
     const g = this.g, cw = this.canvas.width, ch = this.canvas.height;
     const def = BOSS[this.b.bossId]!;
-    const key = `${def.id}/${cw}/${ch}`;
+    const key = `${def.id}/${cw}/${ch}/${Math.round(this.oy)}`;
     if (!this.bg || this.bgKey !== key) (this.bg = backdrop(def, cw, ch, this.scale, this.ox, this.oy, GROUND)), (this.bgKey = key);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;

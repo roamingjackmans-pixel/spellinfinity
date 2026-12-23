@@ -5,11 +5,11 @@ import type { CondId } from '../data/cards';
 import { ELEMENT } from '../data/elements';
 import { GEAR_BY_ID, gearStats, ITEM, type Loadout, type PerkId } from '../data/gear';
 import { alliesAct, answer, answerOnce, landHit, makeCast, makeUnit, resolve, scatter, strike } from './cast';
-import { param, toll } from './ops';
+import { param, toll, endVolley } from './ops';
 import { chance, hash, pick, rand } from './rng';
-import { bindingOf, carrierOf, costOf, elementOf, isHarmful, n, nameOf, problems, type Spell } from './spell';
+import { bindingOf, carrierOf, costOf, elementOf, isHarmful, n, nameOf, problems, type Spell, skillsOf } from './spell';
 import type { Action, Battle, Unit } from './types';
-import { addFx, addShield, boss, cleanse, damage, ev, evaOf, field, foes, gainMana, has, heal, hero, mightOf, strip, sum, unit } from './units';
+import { addFx, addShield, boss, cleanse, damage, ev, evaOf, field, foes, gainMana, has, heal, hero, mightOf, strip, sum, unit, groupOf, isBad, wardOff } from './units';
 
 export interface Setup {
   bossId: string;
@@ -21,7 +21,7 @@ export interface Setup {
   dummy?: { armor: number; res: number; con: number; attacks: boolean };
 }
 
-function foeUnit(b: Battle, d: FoeDef, kind: 'boss' | 'helper'): Unit {
+export function foeUnit(b: Battle, d: FoeDef, kind: 'boss' | 'helper'): Unit {
   const u = makeUnit(b, kind, d.name, d.id, d.hp, 999);
   Object.assign(u, { side: 1, armor: d.armor, res: d.res, resT: d.resT, con: d.con, eva: d.eva, far: !!d.far, tough: d.tough });
   return u;
@@ -75,6 +75,7 @@ export function whyNot(b: Battle, slot: number): string {
   if (p.length) return p[0]!;
   const bind = bindingOf(sp);
   if (bind === 'sustain' && b.locked[slot] !== undefined) return 'Already sustained.';
+  if (bind === 'sustain' && b.later.some((l) => l.slot === slot)) return 'Already brewing.';
   if (bind === 'trigger' && b.armed.some((a) => a.slot === slot)) return 'Already waiting for its trigger.';
   if (bind === 'vessel' && (b.charges[slot] ?? 0) >= 3) return 'The gem is full.';
   if (b.castsThisTurn >= B.castsMax) return 'That is enough for one turn.';
@@ -136,7 +137,6 @@ export function act(b: Battle, a: Action): string {
       b.later.push({ at: b.round + sp.whole.thrift, slot: a.slot, to: b.focus });
       ev(b, { t: 'say', text: `${nameOf(sp)} is brewing. It lands in ${sp.whole.thrift === 1 ? 'your next turn' : 'two turns'}.`, el: elementOf(sp) });
     } else {
-      if (bind === 'sustain') b.locked[a.slot] = b.costs[a.slot]!;
       release(b, a.slot, targetOf(b, a.to), true);
     }
   } else if (a.a === 'release') {
@@ -155,6 +155,11 @@ export function act(b: Battle, a: Action): string {
     const id = b.items[a.i];
     const it = id ? ITEM[id] : undefined;
     if (!it) return 'Nothing there.';
+    if (it.charge) {
+      const first = b.spells[0]!;
+      const no = problems(first)[0] ?? (b.locked[0] !== undefined || (first.whole.sustain && b.later.some((l) => l.slot === 0)) ? 'Your first spell is already on.' : inReach(b, first) ? '' : 'Out of reach for your first spell.');
+      if (no) return no;
+    }
     const me = hero(b);
     b.items.splice(a.i, 1);
     ev(b, { t: 'say', text: `You use the ${it.name}.` });
@@ -166,14 +171,20 @@ export function act(b: Battle, a: Action): string {
     }
     if (it.charge && b.spells[0]) release(b, 0, targetOf(b, a.to));
   }
+  settleLocks(b);
   checkOver(b);
   return '';
+}
+/** A sustained spell with nothing left standing gives its mana back. */
+function settleLocks(b: Battle): void {
+  for (const slot of Object.keys(b.locked)) if (!hero(b).fx.some((f) => f.r > 900 && f.g?.startsWith(`${slot}.`)) && !field(b).some((u) => u.ttl > 900 && u.p?.slot === Number(slot))) delete b.locked[slot];
 }
 
 /** Casts a spell for real, with no cost: after paying, from a gem, a trigger or a slow brew. */
 function release(b: Battle, slot: number, t: Unit | undefined, paid = false): void {
   const sp = b.spells[slot]!;
   const el = elementOf(sp);
+  if (sp.whole.sustain) b.locked[slot] = b.costs[slot]!;
   const c = makeCast(b, slot, el, { hush: sp.whole.hush ?? 0 });
   const [first, ...rest] = sp.sections;
   if (param(el, 'pour') && paid) {
@@ -184,13 +195,11 @@ function release(b: Battle, slot: number, t: Unit | undefined, paid = false): vo
   }
   ev(b, { t: 'cast', u: 1, name: nameOf(sp), el, form: carrierOf(first!) ?? 'self', slot, to: t?.id ?? 2 });
   resolve(b, c, first!, rest, t ?? null, false);
-  if (el) {
-    b.lastEl = el;
-    b.lastTypes = [...ELEMENT[el].of];
-  } else b.lastTypes = ['plain'];
+  b.lastEl = el;
+  b.lastTypes = el ? [...ELEMENT[el].of] : ['plain'];
   if (isHarmful(first!)) {
     const me = hero(b);
-    me.fx = me.fx.filter((f) => f.k !== 'hidden' || f.g === `${slot}.0`);
+    me.fx = me.fx.filter((f) => f.k !== 'hidden' || (f.g && groupOf(f.g) === `${slot}.0`));
   }
 }
 
@@ -227,7 +236,7 @@ export function died(b: Battle, u: Unit): void {
   if (u.kind !== 'helper') b.units = b.units.filter((x) => x !== u || x.hp > 0);
   else b.units = b.units.filter((x) => x !== u);
 }
-function wisp(b: Battle, dmg: number, slot: number): void {
+export function wisp(b: Battle, dmg: number, slot: number): void {
   const fs = foes(b);
   if (!fs.length || b.depth > 8) return;
   const t = pick(b, fs);
@@ -237,19 +246,20 @@ function wisp(b: Battle, dmg: number, slot: number): void {
   damage(b, t, dmg, { types: ['fire', 'air', 'void'], el: 'wisp', slot, pierce: 0.5 });
   b.depth--;
 }
-function payout(b: Battle, mana: number, coin: number): void {
+export function payout(b: Battle, mana: number, coin: number): void {
   b.gold += coin;
   gainMana(b, mana);
 }
 
-/** Something of yours fell or ran out: rebuild, burst, scatter. */
-export function ended(b: Battle, u: Unit, natural: boolean): void {
+/** Something of yours fell or ran out: rebuild, burst, scatter. Pushed out by a fifth, it only bursts. */
+export function ended(b: Battle, u: Unit, natural: boolean, crowded = false): void {
   const p = u.p;
   if (!p) return;
-  if (p.lives > 0 && !(natural && u.ttl > 900)) {
+  if (p.lives > 0 && !crowded && !(natural && u.ttl > 900)) {
     p.lives--;
     u.hp = Math.max(1, Math.round(u.max * 0.5));
     u.ttl = 2;
+    p.uses = Math.max(1, p.uses);
     if (p.el === 'quicksilver' && u.kind !== 'summon') {
       u.kind = 'summon';
       u.name = 'Living Quicksilver';
@@ -272,7 +282,7 @@ export function ended(b: Battle, u: Unit, natural: boolean): void {
       damage(b, f, 32 * p.lvl * (p.small ? 0.4 : 1), { types: p.el ? ELEMENT[p.el].of : ['plain'], el: p.el, slot: p.slot });
     }
   }
-  scatter(b, u);
+  if (!crowded) scatter(b, u);
   if (b.locked[p.slot] !== undefined && u.ttl > 900) delete b.locked[p.slot];
 }
 
@@ -297,10 +307,18 @@ export function onHurt(b: Battle, u: Unit, lost: number): void {
   while (u.phase + 1 < def.phases.length && u.hp <= u.max * def.phases[u.phase + 1]!.at) {
     u.phase++;
     u.loopAt = 0;
+    land(b, u);
     const say = def.phases[u.phase]!.say;
     if (say) ev(b, { t: 'phase', u: u.id, text: say });
   }
   void lost;
+}
+
+/** Back within reach, unless it always floats. */
+function land(b: Battle, u: Unit): void {
+  if (!u.far || BOSS[u.key]?.far || HELPERS[u.key]?.far) return;
+  u.far = false;
+  ev(b, { t: 'row', u: u.id, far: false });
 }
 
 function checkOver(b: Battle): void {
@@ -320,6 +338,7 @@ function startTurn(b: Battle): void {
   b.exposed = 0;
   b.ambushed = [];
   b.combo = Math.floor(b.combo / 2);
+  settleLocks(b);
   b.mana = Math.max(0, maxMana(b) + b.bonusMana + b.timeMana - b.lostMana);
   b.bonusMana = b.timeMana = b.lostMana = 0;
   ev(b, { t: 'round', round: b.round });
@@ -352,7 +371,7 @@ function planFoes(b: Battle): void {
       const def: BossDef = BOSS[f.key]!;
       const loop = def.phases[f.phase]!.loop;
       let mv = '';
-      const buffs = new Set(me.fx.filter((x) => x.g && !x.hush && x.r > 1 && !x.g.startsWith('item')).map((x) => x.g!.split('.')[0])).size;
+      const buffs = new Set(me.fx.filter((x) => x.g && !isBad(x.k) && !x.hush && x.r > 1 && !x.g.startsWith('item')).map((x) => x.g!.split('.')[0])).size;
       for (const r of def.rules) {
         if ((f.cd[r.move] ?? 0) > 0 || b.round < 2) continue;
         const v = r.if === 'heroBuffs' ? buffs : r.if === 'heroArmor' ? me.armor + sum(me, 'fort') : r.if === 'field' ? field(b).filter((u) => !u.p?.hush).length : foes(b).length === 1 && b.round >= r.n ? 99 : 0;
@@ -388,9 +407,20 @@ function endTurn(b: Battle): void {
 
 function foeAct(b: Battle, f: Unit): void {
   if (!f.next) return;
+  f.cd.acted = 1;
   for (const [k, why] of [['stun', 'reels and loses its turn'], ['asleep', 'sleeps through its turn'], ['stone', 'is solid stone']] as const) {
     if (!has(f, k)) continue;
     if (k === 'stun') f.fx = f.fx.filter((x) => x.k !== 'stun');
+    if (k === 'stone') {
+      // one turn lost, then it breaks out by itself
+      const st = f.fx.find((x) => x.k === 'stone')!;
+      if (st.d?.from) {
+        f.fx = f.fx.filter((x) => x !== st);
+        continue;
+      }
+      st.d = { from: 1 };
+    }
+    land(b, f);
     ev(b, { t: 'skip', u: f.id, why: `${f.name} ${why}.` });
     poke(b, 'stagger');
     return;
@@ -404,7 +434,7 @@ function foeAct(b: Battle, f: Unit): void {
   if (has(f, 'stun')) return foeAct(b, f);
   let mv = MOVES[f.next]!;
   const def = f.kind === 'boss' ? BOSS[f.key]! : HELPERS[f.key]!;
-  if (has(f, 'silenced') && (mv.kind === 'magic' || mv.kind === 'shout' || mv.kind === 'self')) {
+  if (has(f, 'silenced') && SPOKEN.has(mv.kind)) {
     ev(b, { t: 'say', text: `${f.name} opens its mouth. Nothing comes out.`, el: 'silence' });
     mv = MOVES[def.basic]!;
     if (mv.kind === 'magic' || mv.kind === 'shout') return;
@@ -422,15 +452,20 @@ function spring(b: Battle, u: Unit, f: Unit): void {
   ev(b, { t: 'say', text: `${f.name} walks into your ${u.name}.`, el: p.el });
   const c = makeCast(b, p.slot, p.el, { pow: p.pow, from: u.id, lasting: true, next: p.next, sure: true });
   if (p.uses > 0) c.next = [...p.next];
-  landHit(b, c, f, p.share, { sure: true, fell: true, sec: p.sec, ...(p.share > 0 && !(['weapon', 'armor', 'body', 'mind', 'voice', 'senses', 'craft', 'stride'] as const).some((k) => n(p.sec, k)) ? {} : { soft: true }) });
-  if (p.heal) heal(b, hero(b), p.heal, false);
+  const hurts = p.share > 0 && !skillsOf(p.sec).length;
+  landHit(b, c, f, p.share, { sure: true, fell: true, sec: p.sec, ...(hurts ? {} : { soft: true }) });
+  // what runs again by rebuilding itself must not also run backward
+  if (hurts) endVolley(b, { ...c, lasting: !!param(p.el, 'again') }, f, [{ t: f.id, share: p.share }]);
+  if (p.heal) heal(b, hero(b), p.heal * p.pow, false);
   if (p.uses <= 0) ended(b, u, true);
 }
 
 function doMove(b: Battle, f: Unit, mv: Move): void {
   const me = hero(b);
   const melee = mv.kind === 'melee';
-  const charmed = f.fx.find((x) => x.k === 'charmed');
+  // charm waits for a real attack
+  const charmed = mv.steps.some((s) => s.do === 'hit') ? f.fx.find((x) => x.k === 'charmed') : undefined;
+  const had = me.hp + me.shield;
   let mult = mightOf(f) * (f.kind === 'boss' && b.round > B.enrageFrom ? 1 + B.enrage * (b.round - B.enrageFrom) : 1);
   if (melee) mult *= 1 - Math.min(0.7, sum(f, 'pushed'));
   let hitMe = false;
@@ -448,7 +483,7 @@ function doMove(b: Battle, f: Unit, mv: Move): void {
         for (let i = 0; i < hits && t.hp > 0; i++) damage(b, t, dmg, { types: [type], from: f, el: 'siren' });
         continue;
       }
-      if (mv.kind === 'magic' || mv.kind === 'shout') dmg *= 1 - Math.min(0.6, sum(me, 'steady'));
+      if (mv.kind === 'magic' || mv.kind === 'shout') dmg *= (1 - Math.min(0.6, sum(me, 'steady'))) * (1 - Math.min(0.6, sum(f, 'hushed')));
       const targets: Unit[] = s.all ? [me, ...field(b).filter((u) => u.kind !== 'trap' && !u.p?.hush && !has(u, 'hidden'))] : [me];
       for (const t0 of targets) {
         for (let i = 0; i < hits; i++) {
@@ -462,7 +497,7 @@ function doMove(b: Battle, f: Unit, mv: Move): void {
       const on = s.on === 'hero' ? [me] : s.on === 'side' ? foes(b) : [f];
       for (const u of on) {
         if (s.on === 'hero' && !hitMe && mv.steps.some((x) => x.do === 'hit') && mv.steps[0]!.do === 'hit') continue;
-        addFx(b, u, { k: s.k as never, n: s.n, r: s.r, g: `foe${f.id}.${s.k}`, name: mv.name, ...(s.k === 'temper' ? { d: { type: b.lastTypes.length ? b.lastTypes[Math.floor(rand(b) * b.lastTypes.length)]! : 'plain' } } : {}), ...(s.k === 'burn' ? { el: 'fire' as const } : {}) });
+        addFx(b, u, { k: s.k as never, n: s.n, r: s.on === 'hero' ? s.r : Math.max(2, s.r), g: `foe${f.id}.${s.k}`, name: mv.name, ...(s.k === 'temper' ? { d: { type: b.lastTypes.length ? b.lastTypes[Math.floor(rand(b) * b.lastTypes.length)]! : 'plain' } } : {}), ...(s.k === 'burn' ? { el: 'fire' as const } : {}) });
       }
       if (s.on !== 'hero') poke(b, 'buff');
     } else if (s.do === 'heal') heal(b, f, s.n);
@@ -478,6 +513,7 @@ function doMove(b: Battle, f: Unit, mv: Move): void {
       poke(b, 'helper');
     } else if (s.do === 'strip') strip(b, me, s.n, 120);
     else if (s.do === 'mana') {
+      if (wardOff(b, me)) continue;
       b.lostMana += s.n;
       ev(b, { t: 'say', text: `You will have ${s.n} less mana next turn.` });
     } else if (s.do === 'row') {
@@ -487,6 +523,7 @@ function doMove(b: Battle, f: Unit, mv: Move): void {
   }
   if (charmed) f.fx = f.fx.filter((x) => x !== charmed);
   if (hitMe) answerOnce(b, f);
+  if (had - me.hp - me.shield >= 60) poke(b, 'hurt');
 }
 
 /** One hit from a foe, after decoys, guards, walls and dodges. Returns whether it connected with its target. */
@@ -501,7 +538,7 @@ function foeHit(b: Battle, f: Unit, t0: Unit, dmg: number, type: DmgType, mv: Mo
   if (t === me && !all) {
     if (b.decoys > 0 && chance(b, b.decoys / (b.decoys + 1))) {
       b.decoys--;
-      ev(b, { t: 'miss', to: me.id, why: 'hit a false you' });
+      ev(b, { t: 'miss', to: me.id, why: 'a false you' });
       damage(b, f, param('mirage', 'decoy')?.burn ?? 20, { types: ['fire', 'light'], el: 'mirage', plain: true });
       return false;
     }
@@ -520,8 +557,9 @@ function foeHit(b: Battle, f: Unit, t0: Unit, dmg: number, type: DmgType, mv: Mo
     if (param(p.el, 'toll')) toll(b, p.slot);
     const over = dmg - t.hp;
     damage(b, t, dmg, { types: [type], from: f });
-    if (over > 0 && !b.over) damage(b, me, over, { types: [type], from: f });
-    return over > 0;
+    // an attack on everyone has its own hit for you already
+    if (over > 0 && !all && !b.over) damage(b, me, over, { types: [type], from: f });
+    return over > 0 && !all;
   }
   let eva = evaOf(t);
   if (melee) eva = Math.min(B.evaCap, eva + sum(t, 'float'));
@@ -546,8 +584,7 @@ function foeHit(b: Battle, f: Unit, t0: Unit, dmg: number, type: DmgType, mv: Mo
   const r = damage(b, t, dmg, { types: [type], from: f });
   if (t.p && param(t.p.el, 'toll')) toll(b, t.p.slot);
   answer(b, t, f, melee, r.dealt);
-  if (t === me && r.dealt >= 60) poke(b, 'hurt');
-  return r.dealt > 0 || t === me;
+  return t === me;
 }
 
 function endRound(b: Battle): void {
@@ -563,11 +600,12 @@ function endRound(b: Battle): void {
     if (m.meteor) {
       const p = param('meteor', 'meteor')!;
       ev(b, { t: 'boom', to: t.id, el: 'meteor', big: true });
-      landHit(b, m.c, t, m.share * p.pct!, { fell: true });
-      for (const f of foes(b)) if (f !== t) landHit(b, { ...m.c, next: [], blasts: [], once: [] }, f, m.share * p.pct! * p.side!, { fell: true });
+      const dot = m.dot ? { dot: m.dot } : {};
+      landHit(b, m.c, t, m.share * p.pct!, { fell: true, ...dot, ...(m.sec ? { sec: m.sec } : {}) });
+      for (const f of foes(b)) if (f !== t) landHit(b, { ...m.c, next: [], blasts: [], once: [] }, f, m.share * p.pct! * p.side!, { fell: true, ...dot });
     } else {
       ev(b, { t: 'shot', from: 1, to: t.id, el: m.c.el, form: 'missile', w: m.share });
-      landHit(b, m.c, t, m.share);
+      landHit(b, m.c, t, m.share, { ...(m.dot ? { dot: m.dot } : {}), ...(m.sec ? { sec: m.sec } : {}), ...(m.soft ? { soft: true } : {}) });
     }
   }
   for (const l of b.lifted) {
@@ -594,7 +632,11 @@ function endRound(b: Battle): void {
     if (u.hp <= 0) continue;
     for (const f of [...u.fx]) {
       if (u.hp <= 0 || b.over) break;
-      if (f.k === 'burn') damage(b, u, f.n, { types: f.el ? ELEMENT[f.el].of : ['fire'], dot: true, el: f.el ?? 'fire', slot: f.d?.slot });
+      if (f.k === 'burn') {
+        const { dealt } = damage(b, u, f.n, { types: f.el ? ELEMENT[f.el].of : ['fire'], dot: true, el: f.el ?? 'fire', slot: f.d?.slot });
+        const drain = u.side === 1 ? param(f.el ?? null, 'drain') : undefined;
+        if (drain && dealt) heal(b, me, dealt * drain.pct!, false);
+      }
       else if (f.k === 'regen') heal(b, u, f.n, false);
       else if (f.k === 'aura') for (const x of foes(b)) damage(b, x, f.n, { types: ['fire', 'light'], dot: true, el: 'star' });
     }
@@ -604,16 +646,26 @@ function endRound(b: Battle): void {
     u.fx = u.fx.filter((f) => f.r > 0);
     if (wake && wake.n > 0) {
       ev(b, { t: 'say', text: `${u.name} wakes up, and it all lands at once.`, el: 'dream' });
-      damage(b, u, wake.n * (1 + (param('dream', 'dream')?.pct ?? 0.3)), { types: [], plain: true, el: 'dream' });
+      damage(b, u, wake.n * (1 + (param('dream', 'dream')?.pct ?? 0.3)), { types: [], plain: true, settled: true, el: 'dream' });
     }
     u.cd.hit = 0;
     if (u.p && u.ttl < 900 && u.hp > 0 && --u.ttl <= 0) ended(b, u, true);
   }
 }
 
-/** The moves foes will make this round, when you are allowed to know. */
-export function forecast(b: Battle): { u: number; move: Move }[] | null {
+/** What foes will do this round, when you are allowed to know. No move means it will lose its turn, and why says how. */
+export function forecast(b: Battle): { u: number; move: Move | null; why: string }[] | null {
   if (b.shown < b.round) return null;
-  return foes(b).filter((f) => f.next).map((f) => ({ u: f.id, move: MOVES[f.next!]! }));
+  return foes(b).filter((f) => f.next).map((f) => {
+    const why = has(f, 'stun') ? 'staggered' : has(f, 'asleep') ? 'asleep' : f.fx.some((x) => x.k === 'stone' && !x.d?.from) ? 'petrified' : '';
+    let move: Move | null = MOVES[f.next!]!;
+    if (!why && has(f, 'silenced') && SPOKEN.has(move.kind)) {
+      move = MOVES[(BOSS[f.key] ?? HELPERS[f.key]!).basic]!;
+      if (SPOKEN.has(move.kind) && move.kind !== 'self') return { u: f.id, move: null, why: 'silenced' };
+    }
+    return { u: f.id, move: why ? null : move, why };
+  });
 }
+/** What a silenced foe cannot do. */
+const SPOKEN = new Set(['magic', 'shout', 'self']);
 export { boss, cleanse, foes, hero };

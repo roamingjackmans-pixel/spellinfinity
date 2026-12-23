@@ -6,6 +6,7 @@ page explains them. If it disagrees with the code, the code is right and this pa
 ## A turn
 1. Mana refills. Anything held back until your turn lands (altars, Thrift).
 2. You act: cast any of your three spells as often as your mana allows, use supplies, and Strike once for free.
+   Keys: 1-3 cast, 4-6 supplies, S strike, Q next target, E end turn. A supply leaves your bag only when it is used.
 3. End turn. Your creatures and turrets act, then the boss and its helpers.
 4. The round closes: falling and delayed hits land, lifted foes drop, burns and healing tick, timers run down.
 
@@ -37,14 +38,18 @@ The second section costs x1.25 and the third x1.5. An element adds a flat 4, 7 o
 - With Time, 50% lands each round for 3 rounds.
 - Spray: 3 shots (then +2) at 60% each. Every element splits its own way.
 - Area is half power to everyone near. Touch at a foe adds 8% damage taken that round, up to 32%.
-- Skills on yourself improve you; with Damage and a foe they hinder that foe instead. Both last 3 rounds.
+- Skills on yourself improve you; with Damage and a foe they hinder that foe instead. Both last 3 rounds. Every card and
+  the element keep an effect of their own, so they add up. Casting the same spell again refreshes it and never stacks.
 - Read shows foes' next moves. Ward blocks harmful effects. Break ends effects or 90 points of shield.
-- Sustain stays on and locks its mana. Trigger waits for a condition. Vessel stores up to three charges.
+- Cards that would do nothing are refused in the workshop with the reason: Ward on something harmful, Read or Break on a
+  Wall or Summon, Spray, Ricochet or Homing on healing, a Trap or Turret with nothing to give, Thrift with Trigger or Vessel.
+- Sustain stays on and locks its mana, and gives it back when nothing of the spell is left. Trigger waits for a condition. Vessel stores up to three charges.
 
 ## Elements
 Six bases, 15 pairs, 20 triples: 41. Each has its own trick, creature, way of splitting, look and use in town. See the
 Codex in the game, or `src/data/elements.ts`. Control effects (stagger, silence, charm, sleep, stone, delay) fill a meter;
-each boss needs more every time, so nothing can be locked down forever.
+each boss needs more every time, so nothing can be locked down forever. A control effect always costs the foe one whole
+turn, whether it lands before or after the foe has acted.
 
 ## Gear
 One main hand, one off hand, one outfit. Each shifts stats and has one perk. The main hand sets the free Strike.
@@ -58,7 +63,7 @@ One main hand, one off hand, one outfit. Each shifts stats and has one perk. The
 | Vesper Pale | 1840 | 14 | 3 | 24% | Reach, magic, and having your buffs taken away |
 | Kilnheart | 2700 | 30 | 4 | 12% | Three phases, a breath to prepare for, scales that learn your element |
 
-Their next move is hidden unless you read it. From round 12 a boss hits 12% harder every round.
+Their next move is hidden unless you read it. After round 12 a boss hits 12% harder every round.
 
 ## Town
 Three separate town spells, 100 mana a day. Only the gap counts: your copies of the skill minus theirs.

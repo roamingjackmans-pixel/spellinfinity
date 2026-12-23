@@ -1,17 +1,16 @@
 // The app shell: which screen is up, the save, and moving between the lab, the town and a fight.
 import { BOSS } from '../data/bosses';
-import { ITEM } from '../data/gear';
 import { problems, type Spell } from '../core/spell';
 import type { Setup } from '../core/battle';
 import type { Battle } from '../core/types';
-import { freshSave, loadSave, readSave, writeSave, type Save } from '../core/save';
+import { freshSave, loadSave, readSave, SAVE_KEY, writeSave, type Save } from '../core/save';
 import { setVolume, sfx, wake } from '../audio/audio';
 import { BattleView } from './battle';
 import { builderScreen } from './builder';
 import { codexScreen } from './codex';
 import { btn, dialog, h, hideTip, toast } from './dom';
 import { homeScreen } from './home';
-import { townScreen } from './town';
+import { resetTown, townScreen } from './town';
 
 export type Screen = 'home' | 'spells' | 'town' | 'codex' | 'fight';
 const TABS: [Exclude<Screen, 'fight'>, string][] = [['home', 'Fight'], ['spells', 'Spells'], ['town', 'Town'], ['codex', 'Codex']];
@@ -26,6 +25,8 @@ export class App {
   private keep = new Map<string, number>();
   private saveTimer = 0;
   private warned = false;
+  private dirty = false;
+  private from: 'home' | 'spells' | 'town' = 'home';
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -45,7 +46,22 @@ export class App {
     addEventListener('pointerdown', wake);
     addEventListener('keydown', wake);
     addEventListener('resize', () => this.view?.resize());
-    addEventListener('pagehide', () => this.flush());
+    // only what changed here: an idle second tab must not put its old save back
+    addEventListener('pagehide', () => this.dirty && this.flush());
+    addEventListener('storage', (e) => {
+      if (e.key !== SAVE_KEY || !e.newValue || this.dirty) return;
+      const { settings, dummy } = this.save;
+      try {
+        this.save = readSave(e.newValue);
+      } catch {
+        return;
+      }
+      // open dialogs hold on to these two, so they are filled in place
+      this.save.settings = Object.assign(settings, this.save.settings);
+      this.save.dummy = Object.assign(dummy, this.save.dummy);
+      this.applySettings();
+      this.render();
+    });
     this.render();
     if (note) toast(note, true);
   }
@@ -58,11 +74,13 @@ export class App {
   }
   /** Saves shortly after the last change, so quick clicking does not write every time. */
   persist(): void {
+    this.dirty = true;
     clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => this.flush(), 200);
   }
   flush(): void {
     clearTimeout(this.saveTimer);
+    this.dirty = false;
     if (!writeSave(this.store, this.save) && !this.warned) (this.warned = true), toast('This browser is not letting the game save.', true);
   }
 
@@ -100,16 +118,25 @@ export class App {
     this.view?.destroy();
     this.view = null;
     if (setup.bossId !== 'dummy') {
-      // supplies leave the bag as the fight starts
-      const items = (setup.items ?? []).filter((i) => (this.save.bag[i] ?? 0) > 0 && this.save.bag[i]!-- > 0);
-      setup = { ...setup, items };
-      this.save.packed = this.save.packed.filter((i, n, a) => a.slice(0, n + 1).filter((x) => x === i).length <= (this.save.bag[i] ?? 0));
+      // supplies stay in the bag until they are used
+      setup = { ...setup, items: this.inBag(setup.items ?? []) };
       this.save.tries[setup.bossId] = (this.save.tries[setup.bossId] ?? 0) + 1;
       this.persist();
     }
+    if (this.screen === 'home' || this.screen === 'spells' || this.screen === 'town') this.from = this.screen;
     this.screen = 'fight';
     hideTip();
     this.view = new BattleView(this, setup);
+  }
+  private inBag(list: string[]): string[] {
+    return list.filter((i, n, a) => a.slice(0, n + 1).filter((x) => x === i).length <= (this.save.bag[i] ?? 0));
+  }
+  /** One supply was used up in a fight. */
+  used(b: Battle, id: string): void {
+    if (b.bossId === 'dummy') return;
+    this.save.bag[id] = Math.max(0, (this.save.bag[id] ?? 0) - 1);
+    this.save.packed = this.inBag(this.save.packed);
+    this.persist();
   }
   setup(bossId: string): Setup {
     return { bossId, gear: { ...this.save.gear }, spells: structuredClone(this.save.spells), items: [...this.save.packed], seed: Date.now() % 1e9 };
@@ -145,15 +172,11 @@ export class App {
       this.save.wins[def.id] = { n: (w?.n ?? 0) + 1, rounds: Math.min(w?.rounds ?? 999, b.round) };
     }
     this.save.gold += coins;
-    // unused supplies come home
-    for (const i of b.items) if (ITEM[i]) this.save.bag[i] = (this.save.bag[i] ?? 0) + 1;
     this.flush();
     return coins;
   }
-  leaveFight(to: 'home' | 'spells' | 'town' = 'home'): void {
-    const b = this.view?.b;
-    if (b && !b.over && b.bossId !== 'dummy') for (const i of b.items) this.save.bag[i] = (this.save.bag[i] ?? 0) + 1;
-    this.persist();
+  /** The practice dummy sends you back to the screen you came from. */
+  leaveFight(to: 'home' | 'spells' | 'town' = this.view?.b.bossId === 'dummy' ? this.from : 'home'): void {
     this.go(to);
   }
 
@@ -179,6 +202,7 @@ export class App {
       } catch {
         return toast('That text is not a Spell Infinity save.', true);
       }
+      resetTown();
       this.applySettings();
       this.flush();
       close();
@@ -189,6 +213,7 @@ export class App {
   private wipe(): void {
     const close = dialog('Start fresh?', [h('p', null, 'This deletes your spells, gold and wins from this browser. It cannot be undone.')], [btn('Keep my save', () => close(), 'main'), btn('Delete and start fresh', () => {
       this.save = freshSave();
+      resetTown();
       this.applySettings();
       this.flush();
       close();

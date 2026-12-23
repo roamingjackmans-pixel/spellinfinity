@@ -61,6 +61,8 @@ test('fight with the keyboard, skip ahead, lose, try again', async ({ page }) =>
   await dev(page, (d) => (d.app.view.b.units[0].hp = 1));
   await dev(page, (d) => (d.app.view.b.units[0].shield = 0));
   for (let i = 0; i < 12 && !(await page.locator('dialog').count()); i++) {
+    // End turn is deaf for a moment after the foes finish
+    await page.waitForTimeout(400);
     await page.keyboard.press('e');
     await page.keyboard.press('Space');
     await dev(page, (d) => { const h = d.app.view.b.units[0]; if (!d.app.view.b.over) (h.hp = 1), (h.shield = 0); });
@@ -94,7 +96,7 @@ test('build a spell from nothing and try it on the dummy', async ({ page }) => {
   await page.locator('.section .btn:has-text("Remove")').last().click();
   await expect(page.locator('.section')).toHaveCount(1);
   await page.fill('.r-name', 'Loud Bees');
-  await page.keyboard.press('Tab');
+  // straight from typing to a button: the first click must count
   await page.click('text=Save a copy');
   await page.click('text=Try it on the dummy');
   await expect(page.locator('.bossplate')).toContainText('Padded Percival');

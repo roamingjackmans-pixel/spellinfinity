@@ -63,6 +63,14 @@ export function problems(sp: Spell): string[] {
       if (n(s, 'damage') && !skills.length && !(n(s, 'protection') && n(s, 'time'))) out.push(`${at}Damage on yourself has nowhere to go. Add a Skill card, or Protection and Time.`);
     }
     if ((c === 'wall' || c === 'turret') && skills.length) out.push(`${at}a ${CARD[c].name} has no body to improve. Take out the Skill cards.`);
+    // cards that would cost mana and then do nothing
+    const fires = c === 'turret' || c === 'trap';
+    if (n(s, 'ward') && (fires || c === 'wall' || c === 'summon' || isHarmful(s))) out.push(`${at}Ward protects you, so it needs Self or a helpful Touch, Missile or Area.`);
+    if ((c === 'wall' || c === 'summon') && (n(s, 'read') || n(s, 'break'))) out.push(`${at}Read and Break need something that reaches a foe. A ${CARD[c].name} does not carry them.`);
+    if (c === 'trap' && skills.length && !n(s, 'damage')) out.push(`${at}a Trap only catches foes. Add Damage, and its Skill cards weaken whoever steps in.`);
+    else if (fires && !n(s, 'damage') && !n(s, 'protection') && !n(s, 'read') && !n(s, 'break') && !next) out.push(`${at}this ${CARD[c].name} has nothing to give. Add Damage, Protection, a Counter or another section.`);
+    if (c === 'missile' && others && !next && !sp.els.length && !['damage', 'protection', 'time', 'read', 'break', 'ward', ...skills].some((x) => n(s, x as CardId))) out.push(`${at}nothing happens when it hits. Add Damage, Protection, an element or another section.`);
+    if ((c === 'missile' && !isHarmful(s)) || (c === 'turret' && !n(s, 'damage') && n(s, 'protection'))) for (const k of ['spray', 'ricochet', 'homing'] as const) if (n(s, k)) out.push(`${at}${CARD[k].name} is for shots that hurt. Healing always lands whole.`);
     const blade = c === 'self' && n(s, 'weapon') > 0;
     const shoots = c === 'missile' || c === 'turret' || blade;
     if (n(s, 'homing') && !shoots) out.push(`${at}Homing only works on Missile, Turret or Weapon.`);
@@ -75,6 +83,7 @@ export function problems(sp: Spell): string[] {
     }
     for (const [id, k] of Object.entries(s.cards)) if ((k ?? 0) > CARD[id as CardId].max) out.push(`${at}${CARD[id as CardId].name} stacks up to ${CARD[id as CardId].max}.`);
   });
+  if (sp.whole.thrift && (sp.whole.trigger || sp.whole.vessel)) out.push('Thrift makes a spell wait, but a Trigger or Vessel already waits. Take one out.');
   if (BINDINGS.filter((b) => sp.whole[b]).length > 1) out.push('A spell can hold only one Binding card.');
   if (sp.whole.sustain) {
     const c = secs[0] && carrierOf(secs[0]);
@@ -167,6 +176,7 @@ export function autoName(sp: Spell): string {
 }
 export const nameOf = (sp: Spell): string => sp.name.trim() || autoName(sp);
 
+export const an = (w: string): string => (/^[aeiou]/i.test(w) ? `an ${w}` : `a ${w}`);
 const rounds = (k: number): string => `${k} round${k === 1 ? '' : 's'}`;
 const pc = (v: number): string => `${Math.round(v * 100)}%`;
 
@@ -179,19 +189,20 @@ export function describe(sp: Spell): string[] {
     const c = carrierOf(s);
     if (!c) return;
     const d = n(s, 'damage'), p = n(s, 'protection'), t = n(s, 'time'), k = n(s, c);
-    const last = B.rounds + t * B.timeRounds;
+    const tough = Number(el ? (ELEMENT[el].ops.find((o) => o.op === 'tough')?.r ?? 0) : 0);
+    const last = B.rounds + t * B.timeRounds + tough + (c === 'altar' ? B.altarUses * (k - 1) : 0);
     const dur = sustain ? 'until dropped' : `for ${rounds(last)}`;
     const bits: string[] = [];
     const lead = i === 0 ? '' : opensOn(sp.sections[i - 1]!);
     if (c === 'self') bits.push(...selfText(s, dur, last));
     else if (c === 'summon') {
       const cr = el ? ELEMENT[el].summon : null;
-      bits.push(`Calls ${cr ? `a ${cr.name}` : 'a plain Imp'} (level ${k}) ${dur}`);
+      bits.push(`Calls ${cr ? an(cr.name) : 'a plain Imp'} (level ${k}) ${dur}`);
       if (d) bits.push(`it hits ${pc(B.summonDamage * d)} harder`);
       if (p) bits.push('it takes hits for you');
       for (const sk of skillsOf(s)) bits.push(`it gains ${CARD[sk].name}`);
     } else if (c === 'wall') {
-      bits.push(`Raises a wall that soaks ${B.wall * k + B.wallProtection * p} damage for ${rounds(B.zoneRounds + t * B.timeRounds)}`);
+      bits.push(`Raises a wall that soaks ${B.wall * k + B.wallProtection * p} damage for ${rounds(B.zoneRounds + t * B.timeRounds + tough)}`);
       if (p) bits.push('it stops ranged attacks and magic bolts too');
       if (d) bits.push(`melee attackers take ${Math.round(B.wallDamage * d * B.power)}`);
     } else if (c === 'altar') bits.push(`Raises an altar for ${rounds(last)}. At the start of your turn, up to ${B.altarUses * k} times, it gives you:`);
@@ -202,12 +213,16 @@ export function describe(sp: Spell): string[] {
       const skills = skillsOf(s);
       if (c === 'turret') bits.push(`Sets up a turret for ${rounds(last)} that fires ${Math.round(B.turretShots * (1 + B.turretFaster * (k - 1)) * 10) / 10} times a round`);
       if (c === 'trap') bits.push(`Sets a trap for ${rounds(last)}${k > 1 ? ` that springs ${k} times` : ''}`);
-      if (!isHarmful(s)) {
+      if ((c === 'turret' || c === 'trap') && !(d && skills.length)) {
+        const shot = c === 'turret' ? ' a shot' : '';
+        if (d) bits.push(`hits ${where} for ${Math.round(share * mul)}${shot}`);
+        if (p) bits.push(`heals you for ${Math.round(p * B.power * (c === 'turret' ? B.turretHeal * 2 : 0.6))}${shot}`);
+      } else if (!isHarmful(s)) {
         if (d && p && t) bits.push(`Whoever attacks you takes ${pc(B.reflect * d)} of it back for ${rounds(last)}`);
         else if (skills.length) bits.push(`Gives your side ${skills.map((x) => `${CARD[x].name} x${n(s, x)}`).join(' and ')} ${dur}`);
         else if (p && t) bits.push(`Gives your side ${pc(B.resist * p)} resistance for ${rounds(last)}`);
-        else if (p) bits.push(`Heals ${c === 'area' ? 'your whole side' : 'you'} for ${Math.round(p * B.power * (c === 'turret' ? B.turretHeal * 2 : c === 'trap' ? 0.6 : c === 'area' ? 0.6 : 1))}${c === 'turret' ? ' a shot' : ''}`);
-        if (n(s, 'ward')) bits.push(`Blocks the next ${n(s, 'ward')} harmful effects on you`);
+        else if (p) bits.push(`Heals ${c === 'area' ? 'your whole side' : 'you'} for ${Math.round(p * B.power * (c === 'area' ? 0.65 : 1))}`);
+        if (n(s, 'ward')) bits.push(`Blocks the next ${n(s, 'ward')} harmful effect${n(s, 'ward') > 1 ? 's' : ''} on you`);
       } else if (d && skills.length) bits.push(`Weakens ${where} ${dur}: ${skills.map((x) => hinderText(x, n(s, x))).join(', ')}. Deals no damage`);
       else if (d && t && c !== 'turret' && c !== 'trap') bits.push(`${where[0]!.toUpperCase()}${where.slice(1)} take${where.startsWith('every') || where.startsWith('one') ? 's' : ''} ${Math.round(share * mul * B.dotShare)} a round for ${rounds(B.dotRounds * t)}, ignoring armor`);
       else if (d) {
@@ -215,13 +230,15 @@ export function describe(sp: Spell): string[] {
         if (p) bits.push('you heal for half the damage');
       } else if (t && c !== 'turret' && c !== 'trap') bits.push(`Hinders ${where}: ${pc(B.hindrance * t)} less damage dealt for ${rounds(B.rounds)}`);
       else if (!n(s, 'read') && !n(s, 'break') && c !== 'turret' && c !== 'trap') bits.push(`Flies at ${where} and carries the next section`);
-      if (n(s, 'break')) bits.push(`ends ${n(s, 'break')} strength${n(s, 'break') > 1 ? 's' : ''} or shield${n(s, 'break') > 1 ? 's' : ''} on it`);
+      if (n(s, 'break')) bits.push(`ends ${n(s, 'break')} of its strengths, or takes off ${B.breakShield} shield each`);
       if (n(s, 'read')) bits.push('shows what every foe will do next');
     }
     if (n(s, 'spray')) {
       const sp2 = el ? ELEMENT[el].split : null;
       const cnt = 1 + 2 * n(s, 'spray') + (sp2?.extra ?? 0);
-      bits.push(`splits into ${cnt} ${sp2 ? `${sp2.name} (${sp2.text})` : 'shots'} at about ${pc(B.shotShare)} power each`);
+      const w = sp2?.w ?? [1];
+      const mean = Array.from({ length: cnt }, (_v, j) => w[j % w.length]!).reduce((a, x) => a + x, 0) / cnt;
+      bits.push(`splits into ${cnt} ${sp2 ? `${sp2.name} (${sp2.text})` : 'shots'} at about ${pc(Math.round(B.shotShare * mean * 20) / 20)} power each`);
     }
     if (n(s, 'ricochet') && c !== 'self') bits.push(`bounces ${n(s, 'ricochet')} time${n(s, 'ricochet') > 1 ? 's' : ''} at half power`);
     if (n(s, 'homing')) bits.push('cannot be dodged');
@@ -245,7 +262,7 @@ function hinderText(k: Skill, c: number): string {
   const h = B.hinder;
   return {
     weapon: `${pc(h.weapon * c)} less damage dealt`, armor: `${h.armor * c} less armor`, body: `${h.body * c} less constitution`, mind: `${pc(h.mind * c)} less resistance`,
-    voice: `${pc(h.voice * c)} weaker magic and shouts`, senses: `${pc(h.senses * c)} of its hits miss`, craft: `${h.craft * c} less shielding each round`, stride: `${pc(h.stride * c)} less dodge, and it moves slower`,
+    voice: `${pc(h.voice * c)} weaker magic and shouts`, senses: `${pc(h.senses * c)} of its hits miss`, craft: `${h.craft * c * 3} less shield and ${h.craft * c * 0.5} less armor`, stride: `${pc(h.stride * c)} less dodge, and it moves slower`,
   }[k];
 }
 function selfText(s: Section, dur: string, last: number): string[] {
@@ -293,7 +310,7 @@ function selfText(s: Section, dur: string, last: number): string[] {
     if (d && p && t) out.push(`Whoever attacks you takes ${pc(B.reflect * d)} of it back for ${rounds(last)}`);
     else if (p && t) out.push(`+${pc(B.resist * p)} resistance for ${rounds(last)}`);
     else if (p) out.push(`Heals you for ${p * B.power}`);
-    else if (t) out.push(`You deal ${pc(B.hindrance * t)} more damage for ${rounds(B.rounds)}`);
+    else if (t) out.push(`You deal ${pc(B.hindrance * t)} more damage for ${rounds(last)}`);
   }
   if (n(s, 'ward')) out.push(`Blocks the next ${n(s, 'ward')} harmful effect${n(s, 'ward') > 1 ? 's' : ''}`);
   if (n(s, 'read')) out.push('Shows what every foe will do next');
