@@ -22,6 +22,7 @@ interface View {
   shield: number;
   used: number;
   flash: number;
+  flashAt: number;
   shake: number;
   lunge: number;
   alpha: number;
@@ -84,6 +85,9 @@ export class Stage {
   private castT = 0;
   private slow = 0;
   private quality = 1;
+  private mask = document.createElement('canvas');
+  private maskG = this.mask.getContext('2d')!;
+  private popN = 0;
   speed = 1;
   calm = false;
   hover = 0;
@@ -158,13 +162,13 @@ export class Stage {
     }
     if (u.kind === 'wall') return [430, GROUND + 14];
     const same = [...this.views.values()].filter((v) => v.u.side === 0 && v.id !== u.id && !v.gone).map((v) => v.tx);
-    const x = (u.kind === 'trap' ? [520, 480, 560] : [370, 110, 455, 60, 310, 165]).find((s) => !same.includes(s)) ?? 370;
+    const x = (u.kind === 'trap' ? [570, 535, 605] : [368, 92, 482, 172, 300, 40]).find((s) => !same.includes(s)) ?? 368;
     return [x, GROUND + (x < 200 ? 14 : 20)];
   }
   private add(u: Unit, now = false): void {
     const [x, y] = this.spot(u);
     const tall = u.kind === 'hero' ? 190 : u.side === 1 ? (FOE_SIZE[u.key] ?? 100) : u.kind === 'wall' ? 130 : u.kind === 'trap' ? 24 : 110;
-    this.views.set(u.id, { id: u.id, u, x: now ? x : u.side ? x + 160 : x, y, tx: x, ty: y, hp: u.hp, shown: u.hp, shield: u.shield, used: 0, flash: 0, shake: 0, lunge: 0, alpha: now ? 1 : 0, gone: false, tall });
+    this.views.set(u.id, { id: u.id, u, x: now ? x : u.side ? x + 160 : x, y, tx: x, ty: y, hp: u.hp, shown: u.hp, shield: u.shield, used: 0, flash: 0, flashAt: -9, shake: 0, lunge: 0, alpha: now ? 1 : 0, gone: false, tall });
   }
   private sync(): void {
     for (const v of this.views.values()) {
@@ -196,7 +200,10 @@ export class Stage {
   }
   private pop(id: number, text: string, c: string, size = 26): void {
     const [x, y] = this.mid(id);
-    this.pops.push({ x: x + (Math.random() - 0.5) * 70, y: y - 34 - Math.random() * 40, t: 0, text, c, size });
+    // numbers take turns around the body, so a volley can be read
+    const spread = this.views.get(id)?.u.kind === 'boss' ? 88 : 34;
+    const k = this.popN++ % 5;
+    this.pops.push({ x: x + [0, -1, 1, -0.5, 0.5][k]! * spread, y: y - 30 - [0, 26, 12, 52, 44][k]!, t: 0, text, c, size });
     if (this.pops.length > 40) this.pops.shift();
   }
 
@@ -231,7 +238,8 @@ export class Stage {
         v.shield = e.shield;
         v.used = e.used;
         if (skip) return 0;
-        v.flash = 1;
+        // at most two flashes a second, however many hits land
+        if (!e.dot && !this.calm && this.time - v.flashAt > 0.5) (v.flash = 1), (v.flashAt = this.time);
         v.shake = e.dot ? 0.2 : Math.min(1, 0.3 + e.n / 150);
         if (!e.dot && e.n > 120 && !this.calm) this.quake = Math.min(1, e.n / 350);
         const mine = v.u.side === 0;
@@ -454,6 +462,7 @@ export class Stage {
     const tt = stopped ? 1 : t + v.id * 1.3;
     if (has('hidden')) g.globalAlpha *= 0.45;
     const ink = (): void => {
+      const g = this.g;
       if (u.kind === 'hero') drawHero(g, tt, this.b.gear, this.swing, u.hp <= 0 || u.hp < u.max * 0.25);
       else if (u.side === 1) drawFoe(g, u.key, tt, u.phase);
       else if (u.kind === 'summon') drawSummon(g, u.key as ElId, tt, u.p?.lvl ?? 1);
@@ -462,11 +471,8 @@ export class Stage {
     const small = u.p?.small ? 0.6 : 1;
     const dead = u.kind === 'hero' && v.hp <= 0;
     at(g, x, v.y + lift, ink, dead ? -1.45 : 0, small);
-    // a hit whitens the figure for a moment: a brief pale disc behind it is cheaper than recoloring every shape
-    if (v.flash > 0.5 && !this.calm) {
-      g.globalAlpha = (v.flash - 0.5) * 0.7;
-      oval(g, '#ffffff', x, v.y - v.tall * 0.5, wide * 0.8, v.tall * 0.4);
-    }
+    // a hit whitens the figure for a moment
+    if (v.flash > 0) this.whiten(g, v, x, v.y + lift, small, ink);
     g.globalAlpha = Math.max(0, v.alpha);
     const [, my] = this.mid(v.id);
     if (has('stone')) (g.globalAlpha = 0.55), oval(g, '#9a917f', x, my, wide * 0.95, v.tall * 0.5), (g.globalAlpha = 1);
@@ -480,6 +486,29 @@ export class Stage {
     g.globalAlpha = Math.max(0, v.alpha);
     if (u.kind !== 'boss' && u.kind !== 'hero' && u.kind !== 'trap') this.plate(g, v);
     g.globalAlpha = 1;
+  }
+  /** The figure's own outline in white, drawn off to the side first so only its shape lights up. */
+  private whiten(g: G, v: View, x: number, y: number, small: number, ink: () => void): void {
+    const half = v.u.kind === 'boss' ? 270 : 90, up = v.tall + 50, k = this.scale * 0.5;
+    const w = Math.ceil(half * 2 * k), hh = Math.ceil((up + 30) * k);
+    const c = this.mask, m = this.maskG;
+    if (c.width < w || c.height < hh) (c.width = Math.max(c.width, w)), (c.height = Math.max(c.height, hh));
+    m.setTransform(1, 0, 0, 1, 0, 0);
+    m.globalCompositeOperation = 'source-over';
+    m.clearRect(0, 0, w, hh);
+    m.setTransform(k * small, 0, 0, k * small, half * k, up * k);
+    const real = this.g;
+    this.g = m;
+    ink();
+    this.g = real;
+    m.setTransform(1, 0, 0, 1, 0, 0);
+    m.globalCompositeOperation = 'source-in';
+    m.fillStyle = '#ffffff';
+    m.fillRect(0, 0, w, hh);
+    const was = g.globalAlpha;
+    g.globalAlpha = was * v.flash * 0.42;
+    g.drawImage(c, 0, 0, w, hh, x - half, y - up, half * 2, up + 30);
+    g.globalAlpha = was;
   }
   private plate(g: G, v: View): void {
     const w = 74, x = v.x - w / 2, y = v.y + 12;
