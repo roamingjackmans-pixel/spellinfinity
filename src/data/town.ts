@@ -1,12 +1,13 @@
-// The town: one place for each kind of everyday magic. "Only the gap counts": your copies minus theirs, 10% each.
-import type { Skill } from './cards';
+// The town: one place for each kind of everyday magic, and an infirmary where the healing from fights works just the same.
+// "Only the gap counts": your copies minus theirs, 10% each.
+import type { TownSkill } from './cards';
 import type { ElId } from './elements';
 
 export type PlaceId = 'market' | 'tower' | 'road' | 'library' | 'tavern' | 'docks';
 export interface PlaceDef {
   id: PlaceId;
   name: string;
-  skill: Skill;
+  skill: TownSkill;
   who: string;
   hello: string;
   how: string;
@@ -21,7 +22,11 @@ export const PLACES: PlaceDef[] = [
 ];
 export const PLACE: Record<PlaceId, PlaceDef> = Object.fromEntries(PLACES.map((p) => [p.id, p])) as Record<PlaceId, PlaceDef>;
 
-/** Where each element helps outside a fight, and by how many copies. */
+export const SKILL_AT = Object.fromEntries(PLACES.map((p) => [p.skill, p])) as Record<TownSkill, PlaceDef>;
+/** What each everyday skill is for, in a word. */
+export const TOWN_WORD: Record<TownSkill, string> = { voice: 'haggling', craft: 'lockpicking', stride: 'travel', mind: 'riddles', senses: 'spotting thieves', body: 'arm-wrestling' };
+
+/** The everyday skill each element helps, by its place, and by how many copies. It adds nothing to any other. */
 export const LOVES: Record<ElId, [PlaceId, number]> = {
   fire: ['docks', 1], water: ['tower', 1], air: ['road', 1], earth: ['docks', 1], void: ['tower', 1], light: ['tavern', 1],
   elixir: ['market', 1], thunder: ['road', 1], steel: ['docks', 1], ghostflame: ['library', 1], star: ['market', 1], breath: ['road', 1], clay: ['tower', 1], ink: ['market', 1], mirror: ['market', 1],
@@ -47,6 +52,11 @@ export const RIDDLES: { q: string; a: string; no: [string, string, string] }[] =
   { q: 'What can you keep after giving it to someone?', a: 'Your word', no: ['A gift', 'A cold', 'A secret'] },
   { q: 'What is so light a feather weighs more, yet nobody holds it long?', a: 'Your breath', no: ['A cloud', 'A shadow', 'A spell'] },
 ];
+/** Who turns up hurt, and how. */
+export const PATIENTS = [
+  ['Wilf', 'Lost a staring contest with a goose'], ['Auntie Brine', 'Bee stings, all of them'], ['The Baker', 'Grabbed the tray'], ['Little Moss', 'Fell out of the same tree twice'], ['A mime', 'Will not say'],
+  ['Dockhand Bo', 'Elbow against barrel'], ['Sir Somebody', 'Tripped on his own cape'], ['The Night Watch', 'Walked into the day watch'], ['Nan Pepper', 'Danced on a table that was not there'],
+] as const;
 export const STRANGERS = ['Tall Pim', 'Old Marrow', 'Miss Quill', 'Barnaby Oats', 'The Twin', 'The Other Twin', 'Captain Suds', 'Nell Thimble'];
 export const RIVALS = ['Dockhand Bo', 'Granny Anvil', 'The Ferryman', 'Bricks', 'Big Lottie', 'A very calm bear'];
 export const PARCELS = [['Birthday cake', 'Mill Pond'], ['Love letter', 'Fernhollow'], ['Angry letter', 'Fernhollow'], ['Box of bees', 'High Pasture'], ['Sealed urn', 'Gravel Bay'], ['One left boot', 'Cloudgate'], ['Royal summons', 'Cloudgate'], ['Live lobster', 'Gravel Bay']] as const;

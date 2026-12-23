@@ -13,7 +13,7 @@ import { randomGear, randomSpell } from '../../src/sim/builds';
 const FORMS: Record<string, Cards[]> = {
   touch: [{ touch: 2, damage: 2 }], missile: [{ missile: 1, damage: 2 }], spray: [{ missile: 1, damage: 1, spray: 1 }], ricochet: [{ missile: 1, damage: 1, ricochet: 1 }], area: [{ area: 2, damage: 2 }],
   dot: [{ missile: 1, damage: 1, time: 1 }], drain: [{ missile: 1, damage: 1, protection: 1 }], wall: [{ wall: 1, damage: 1, protection: 1 }], trap: [{ trap: 1, damage: 1 }], summon: [{ summon: 1, damage: 1 }], turret: [{ turret: 1, damage: 1 }],
-  altar: [{ altar: 1 }, { self: 1, body: 1, protection: 1 }], heal: [{ self: 1, protection: 1 }], ward: [{ self: 1, protection: 1, time: 1 }], weapon: [{ self: 1, weapon: 1, damage: 1 }], armor: [{ self: 1, armor: 1, protection: 1 }],
+  altar: [{ altar: 1 }, { self: 1, stamina: 1, protection: 1 }], heal: [{ self: 1, protection: 1 }], ward: [{ self: 1, protection: 1, time: 1 }], weapon: [{ self: 1, weapon: 1, damage: 1 }], armor: [{ self: 1, armor: 1, protection: 1 }],
   hinder: [{ missile: 1, armor: 1, damage: 1 }], chain: [{ missile: 1 }, { area: 1, damage: 1 }], blade: [{ self: 1, weapon: 1 }, { area: 1, damage: 1 }], guard: [{ self: 1, armor: 1 }, { missile: 1, damage: 1 }],
 };
 const sane = (b: Battle): void => {

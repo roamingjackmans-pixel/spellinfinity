@@ -16,7 +16,7 @@ export function randomSpell(r: R, els?: Base[]): Spell {
       const c: Cards = {};
       c[some(r, ['self', 'touch', 'missile', 'area', 'wall', 'trap', 'summon', 'altar', 'turret'])] = 1 + int(r, 2);
       const m = 1 + int(r, 3);
-      for (let i = 0; i < m; i++) c[some(r, ['damage', 'damage', 'damage', 'protection', 'time', 'homing', 'ricochet', 'spray', 'weapon', 'armor', 'body', 'mind', 'voice', 'senses', 'craft', 'stride', 'read', 'ward', 'break'])] = 1 + int(r, 3);
+      for (let i = 0; i < m; i++) c[some(r, ['damage', 'damage', 'damage', 'protection', 'time', 'homing', 'ricochet', 'spray', 'weapon', 'armor', 'stamina', 'wellspring', 'command', 'precision', 'reinforce', 'dodge', 'read', 'ward', 'break'])] = 1 + int(r, 3);
       return { cards: c };
     });
     const whole: Cards = {};

@@ -1,7 +1,8 @@
 # Spell Infinity
 
-A solo, turn-based spell lab. Build three spells out of 31 cards and 41 elements, pick your gear, and out-think five
-bosses. Between fights there is a small town where the same magic haggles, picks locks and delivers parcels.
+A solo, turn-based spell lab. Build three spells out of 37 cards and 41 elements, pick your gear, and out-think five
+bosses. Between fights there is a small town with everyday magic of its own: it haggles, picks locks and delivers
+parcels. A spell has one use: fights, town, or (like healing) the same thing in both.
 
 Play it: https://josephjackman.com/games/spellinfinity/
 

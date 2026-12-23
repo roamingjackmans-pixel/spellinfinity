@@ -22,6 +22,8 @@ TypeScript, canvas 2D for the fight, DOM for everything else, no framework, no a
 - The engine changes the battle at once and writes events; `src/render/stage.ts` plays them. The screen may lag behind the
   rules, so panels read `seen` health while events play.
 - An effect's group is `slot.section.card` (`groupOf`). Give every new effect its own, or it replaces another one.
+- One effect per card (D28): `where` in `cards.ts` is fight, town or both, and "both" means the same thing in both. A
+  spell for town does one job (`jobsOf`). `tests/unit/one-effect.test.ts` guards it. Call `problems(sp, where)`.
 - Texts are promises: a changed card or element text needs a case in `tests/unit/claims.test.ts`.
 - Armor, constitution, then resistance: the owner's 200-damage example is a unit test. Do not reorder.
 - Canvas: no `filter` or `shadowBlur`, no per-frame gradients, backdrops are painted once.

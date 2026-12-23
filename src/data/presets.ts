@@ -25,7 +25,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 'tinker', name: "Tinker's Yard", text: 'Turrets and guards do the fighting while you repair and shout.', gear: { main: 'staff', off: 'spellbook', outfit: 'mantle' },
-    spells: [sp('Seed Turret', ['earth', 'light'], [{ turret: 1, damage: 2 }]), sp('Boulderback', ['earth'], [{ summon: 1, protection: 1, damage: 1 }]), sp('Rally', [], [{ self: 2, voice: 2, craft: 1 }], { sustain: 1 })],
+    spells: [sp('Seed Turret', ['earth', 'light'], [{ turret: 1, damage: 2 }]), sp('Boulderback', ['earth'], [{ summon: 1, protection: 1, damage: 1 }]), sp('Rally', [], [{ self: 2, command: 2, reinforce: 1 }], { sustain: 1 })],
   },
   {
     id: 'duelist', name: 'The Duelist', text: 'Enchant the blade, crack the armor, then swing.', gear: { main: 'daggers', off: 'parry', outfit: 'leathers' },
@@ -41,9 +41,17 @@ export const PRESETS: Preset[] = [
   },
 ];
 
-/** Three useful starting spells for town. */
-export const TOWN_PRESETS: [Spell, Spell, Spell] = [
-  sp('Quiet Haggler', ['fire', 'earth', 'light'], [{ self: 2, voice: 2, mind: 1 }], { hush: 1 }),
+/** One ready-made spell for every job in town. */
+export const TOWN_BOOK: Spell[] = [
+  sp('Quiet Haggler', ['fire', 'earth', 'light'], [{ self: 1, voice: 2 }], { hush: 1 }),
   sp('Clever Fingers', ['fire', 'water', 'earth'], [{ self: 1, craft: 3 }]),
   sp('Long Stride', ['air'], [{ self: 1, stride: 3 }]),
+  sp('Good Guess', ['earth', 'light'], [{ self: 1, mind: 2 }]),
+  sp('Honest Eyes', ['light'], [{ self: 1, senses: 3 }]),
+  sp('Stone Elbow', ['earth'], [{ self: 1, body: 2 }]),
+  sp('Kind Hands', ['water'], [{ touch: 1, protection: 2 }]),
+  sp('Plain Truth', [], [{ self: 1, read: 1, time: 1 }]),
+  sp('Undo', [], [{ touch: 1, break: 1 }]),
 ];
+/** The three you start with. */
+export const TOWN_PRESETS = TOWN_BOOK.slice(0, 3) as [Spell, Spell, Spell];

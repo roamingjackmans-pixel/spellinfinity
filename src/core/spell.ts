@@ -1,7 +1,8 @@
 // A spell as cards: what is allowed, what it costs, what it is called and what it says it does.
 import { B } from '../data/balance';
-import { BINDINGS, CARD, CARRIERS, CONDS, COUNTERS, SKILLS, type CardId, type Carrier, type CondId, type Skill } from '../data/cards';
-import { combine, ELEMENT, type Base, type ElId } from '../data/elements';
+import { BINDINGS, CARD, CARRIERS, CONDS, SKILLS, TOWN_SKILLS, type CardId, type Carrier, type CondId, type Skill, type TownSkill, type Where } from '../data/cards';
+import { combine, ELEMENT, ELEMENTS, type Base, type ElId } from '../data/elements';
+import { LOVES, PLACE, SKILL_AT, TOWN_WORD } from '../data/town';
 
 export type Cards = Partial<Record<CardId, number>>;
 export interface Section {
@@ -43,8 +44,66 @@ export function isHarmful(s: Section): boolean {
   return true;
 }
 
-/** Everything wrong with a spell, in plain words. Empty when it can be cast. */
-export function problems(sp: Spell): string[] {
+const cardsIn = (sp: Spell): CardId[] => [...new Set([...sp.sections.flatMap((s) => Object.entries(s.cards)), ...Object.entries(sp.whole)].filter(([, k]) => k).map(([id]) => id as CardId))];
+const listed = (a: string[], and = 'and'): string => (a.length > 1 ? `${a.slice(0, -1).join(', ')} ${and} ${a[a.length - 1]}` : (a[0] ?? ''));
+
+/** Everything wrong with a spell in a fight or in town, in plain words. Empty when it can be cast there. */
+export function problems(sp: Spell, where: Where = 'fight'): string[] {
+  const lost = cardsIn(sp).filter((id) => CARD[id].where !== 'both' && CARD[id].where !== where).map((id) => CARD[id].name);
+  if (lost.length) return [`${listed(lost)} only work${lost.length > 1 ? '' : 's'} ${where === 'fight' ? 'in town, not in a fight' : 'in a fight, not in town'}.`];
+  return where === 'fight' ? fightProblems(sp) : townProblems(sp);
+}
+/** Where a spell can be cast. A spell that works in both does the same thing in both. */
+export const worksIn = (sp: Spell): Where[] => (['fight', 'town'] as const).filter((w) => !problems(sp, w).length);
+
+/** How much more an element heals. */
+export const mendOf = (el: ElId | null): number => Number((el && ELEMENT[el].ops.find((o) => o.op === 'mend')?.pct) || 0);
+
+/** The one thing a spell does in town. */
+export type Job = { k: 'skill'; skill: TownSkill; n: number } | { k: 'heal'; each: number; targets: number } | { k: 'read' } | { k: 'break'; n: number };
+/** Every everyday effect in a spell. More than one is one too many. */
+export function jobsOf(sp: Spell): Job[] {
+  const s = sp.sections[0];
+  if (!s) return [];
+  const c = carrierOf(s), p = n(s, 'protection');
+  const out: Job[] = TOWN_SKILLS.filter((k) => n(s, k) > 0).map((skill) => ({ k: 'skill', skill, n: n(s, skill) }));
+  // the same numbers as in a fight
+  if (p) out.push({ k: 'heal', each: Math.round(p * B.power * (c === 'area' ? B.areaHeal : 1) * (1 + mendOf(elementOf(sp)))), targets: c === 'area' ? 99 : c === 'touch' ? n(s, 'touch') : 1 });
+  if (n(s, 'read')) out.push({ k: 'read' });
+  if (n(s, 'break')) out.push({ k: 'break', n: n(s, 'break') });
+  return out;
+}
+/** Copies an element adds to an everyday skill: only when it suits that skill, otherwise nothing at all. */
+export const helps = (el: ElId | null, k: TownSkill): number => (el && PLACE[LOVES[el][0]].skill === k ? LOVES[el][1] : 0);
+
+function townProblems(sp: Spell): string[] {
+  const out: string[] = [];
+  const s = sp.sections[0]!, kinds = CARRIERS.filter((c) => n(s, c) > 0), c = kinds[0];
+  if (sp.sections.length > 1) out.push('An everyday spell has one section. Take out the others.');
+  if (!c) out.push('Add a Carrier, so the spell knows where to go.');
+  if (kinds.length > 1) out.push('Only one kind of Carrier fits.');
+  const jobs = jobsOf(sp), job = jobs[0];
+  const word = (j: Job): string => (j.k === 'skill' ? CARD[j.skill].name : j.k === 'heal' ? 'Protection' : j.k === 'read' ? 'Read' : 'Break');
+  if (!job) out.push('Choose what it does: one Everyday card, or Protection, Read or Break.');
+  if (jobs.length > 1) out.push(`An everyday spell does one thing. Keep ${listed(jobs.map(word), 'or')}.`);
+  if (out.length || !job || !c) return out;
+  if (job.k === 'skill') {
+    const el = elementOf(sp);
+    if (c !== 'self') out.push(`${CARD[job.skill].name} improves you, so it needs Self.`);
+    if (el && !helps(el, job.skill)) out.push(`${ELEMENT[el].name} does nothing for ${TOWN_WORD[job.skill]}. ${listed(ELEMENTS.filter((e) => helps(e.id, job.skill)).map((e) => e.name), 'or')} would.`);
+  }
+  if (job.k === 'heal') {
+    if (c === 'self') out.push('Self heals only you, and nobody hurts you in town. Use Touch, Missile or Area.');
+    if (n(s, 'time') || sp.whole.hush) out.push('Healing is over at once, so Time and Hush have nothing to do here.');
+  }
+  if (job.k === 'break' && c === 'self') out.push('Break needs to reach someone. Use Touch, Missile or Area.');
+  if (c === 'self' && n(s, 'self') > 1) out.push('One Self is enough here.');
+  if (sp.whole.sustain && c !== 'self') out.push('Sustain only works on Self and Summon.');
+  if (sp.whole.sustain && n(s, 'time')) out.push('Sustain already lasts. Take out Time.');
+  return out;
+}
+
+function fightProblems(sp: Spell): string[] {
   const out: string[] = [];
   const secs = sp.sections;
   if (secs.length > 3) out.push('A spell can have up to 3 sections.');
@@ -142,12 +201,15 @@ export function costOf(sp: Spell): { total: number; lines: CostLine[] } {
 const fmt = (v: number): string => String(Math.round(v * 100) / 100);
 
 const FORM: Record<Carrier, string> = { self: 'Charm', touch: 'Touch', missile: 'Bolt', area: 'Burst', wall: 'Wall', trap: 'Trap', summon: 'Call', altar: 'Altar', turret: 'Turret' };
-const SELF_FORM: Record<Skill, string> = { weapon: 'Blade', armor: 'Guard', body: 'Vigor', mind: 'Focus', voice: 'Command', senses: 'Sight', craft: 'Hands', stride: 'Step' };
-const FOE_FORM: Record<Skill, string> = { weapon: 'Blunting', armor: 'Sundering', body: 'Withering', mind: 'Muddling', voice: 'Hushing', senses: 'Dazzling', craft: 'Unmaking', stride: 'Snaring' };
+const SELF_FORM: Record<Skill, string> = { weapon: 'Blade', armor: 'Guard', stamina: 'Vigor', wellspring: 'Font', command: 'Command', precision: 'Sight', reinforce: 'Brace', dodge: 'Step' };
+const FOE_FORM: Record<Skill, string> = { weapon: 'Blunting', armor: 'Sundering', stamina: 'Withering', wellspring: 'Muddling', command: 'Hushing', precision: 'Dazzling', reinforce: 'Unmaking', dodge: 'Snaring' };
+const TOWN_FORM: Record<TownSkill, string> = { body: 'Strength', mind: 'Wits', voice: 'Tongue', senses: 'Eyes', craft: 'Fingers', stride: 'Stride' };
 
 export function formName(s: Section): string {
   const c = carrierOf(s);
   if (!c) return 'Spell';
+  const everyday = TOWN_SKILLS.find((k) => n(s, k) > 0);
+  if (everyday) return TOWN_FORM[everyday];
   const sk = skillsOf(s)[0];
   if (c === 'self') {
     if (sk) return SELF_FORM[sk];
@@ -165,6 +227,7 @@ export function formName(s: Section): string {
     if (n(s, 'protection') && !n(s, 'damage')) return 'Balm';
   }
   if (c === 'area' && n(s, 'damage') && n(s, 'time')) return 'Storm';
+  if (c === 'touch' && n(s, 'protection') && !n(s, 'damage')) return 'Mending';
   return FORM[c];
 }
 /** A default name such as "Fire Bolt and Burst". */
@@ -221,7 +284,7 @@ export function describe(sp: Spell): string[] {
         if (d && p && t) bits.push(`Whoever attacks you takes ${pc(B.reflect * d)} of it back for ${rounds(last)}`);
         else if (skills.length) bits.push(`Gives your side ${skills.map((x) => `${CARD[x].name} x${n(s, x)}`).join(' and ')} ${dur}`);
         else if (p && t) bits.push(`Gives your side ${pc(B.resist * p)} resistance for ${rounds(last)}`);
-        else if (p) bits.push(`Heals ${c === 'area' ? 'your whole side' : 'you'} for ${Math.round(p * B.power * (c === 'area' ? 0.65 : 1))}`);
+        else if (p) bits.push(`Heals ${c === 'area' ? 'your whole side' : 'you'} for ${Math.round(p * B.power * (c === 'area' ? B.areaHeal : 1))}`);
         if (n(s, 'ward')) bits.push(`Blocks the next ${n(s, 'ward')} harmful effect${n(s, 'ward') > 1 ? 's' : ''} on you`);
       } else if (d && skills.length) bits.push(`Weakens ${where} ${dur}: ${skills.map((x) => hinderText(x, n(s, x))).join(', ')}. Deals no damage`);
       else if (d && t && c !== 'turret' && c !== 'trap') bits.push(`${where[0]!.toUpperCase()}${where.slice(1)} take${where.startsWith('every') || where.startsWith('one') ? 's' : ''} ${Math.round(share * mul * B.dotShare)} a round for ${rounds(B.dotRounds * t)}, ignoring armor`);
@@ -261,8 +324,8 @@ function opensOn(prev: Section): string {
 function hinderText(k: Skill, c: number): string {
   const h = B.hinder;
   return {
-    weapon: `${pc(h.weapon * c)} less damage dealt`, armor: `${h.armor * c} less armor`, body: `${h.body * c} less constitution`, mind: `${pc(h.mind * c)} less resistance`,
-    voice: `${pc(h.voice * c)} weaker magic and shouts`, senses: `${pc(h.senses * c)} of its hits miss`, craft: `${h.craft * c * 3} less shield and ${h.craft * c * 0.5} less armor`, stride: `${pc(h.stride * c)} less dodge, and it moves slower`,
+    weapon: `${pc(h.weapon * c)} less damage dealt`, armor: `${h.armor * c} less armor`, stamina: `${h.stamina * c} less constitution`, wellspring: `${pc(h.wellspring * c)} less resistance`,
+    command: `${pc(h.command * c)} weaker magic and shouts`, precision: `${pc(h.precision * c)} of its hits miss`, reinforce: `${h.reinforce * c * 3} less shield and ${h.reinforce * c * 0.5} less armor`, dodge: `${pc(h.dodge * c)} less dodge, and it moves slower`,
   }[k];
 }
 function selfText(s: Section, dur: string, last: number): string[] {
@@ -280,28 +343,28 @@ function selfText(s: Section, dur: string, last: number): string[] {
       if (d) out.push(`attackers take ${pc(B.thorns * d)} back`);
       if (p) out.push(`a shield absorbs ${p * B.power}`);
       if (n(s, 'ricochet')) out.push(`${pc(Math.min(0.9, 0.3 * n(s, 'ricochet')))} of ranged hits bounce back`);
-    } else if (k === 'body') {
-      out.push(`+${sk.body * c} constitution ${dur}`);
+    } else if (k === 'stamina') {
+      out.push(`+${sk.stamina * c} constitution ${dur}`);
       if (d) out.push(`your Strike deals ${B.weaponDamage * 2 * d} more in total`);
       if (p) out.push(`heals ${B.bodyRegen * p} a round`);
-    } else if (k === 'mind') {
-      out.push(`+${sk.mind * c} mana every turn ${dur}`);
+    } else if (k === 'wellspring') {
+      out.push(`+${sk.wellspring * c} mana every turn ${dur}`);
       if (d) out.push('your focus staggers your target');
       if (p) out.push(`blocks ${p} harmful effect${p > 1 ? 's' : ''}`);
-    } else if (k === 'voice') {
-      out.push(`your creatures and turrets hit ${pc(sk.voice * c)} harder ${dur}`);
+    } else if (k === 'command') {
+      out.push(`your creatures and turrets hit ${pc(sk.command * c)} harder ${dur}`);
       if (d) out.push(`every foe is ${pc(0.08 * d)} weaker`);
       if (p) out.push(`special moves hurt ${pc(Math.min(0.6, B.steady * p))} less`);
-    } else if (k === 'senses') {
-      out.push(`+${pc(sk.senses * c)} critical chance ${dur}`);
+    } else if (k === 'precision') {
+      out.push(`+${pc(sk.precision * c)} critical chance ${dur}`);
       if (d) out.push(`criticals hit ${pc(B.keen * d)} harder`);
       if (p) out.push('you see what every foe will do next');
-    } else if (k === 'craft') {
-      out.push(`things you build are ${pc(sk.craft * c)} stronger ${dur}`);
+    } else if (k === 'reinforce') {
+      out.push(`things you build are ${pc(sk.reinforce * c)} stronger ${dur}`);
       if (d) out.push(`takes ${10 * d} armor off your target`);
       if (p) out.push(`repairs what you have built by ${pc(0.4 * p)}`);
     } else {
-      out.push(`+${pc(sk.stride * c)} dodge ${dur}`);
+      out.push(`+${pc(sk.dodge * c)} dodge ${dur}`);
       if (d) out.push(`your next Strike charges in for ${B.charge * d} more`);
       if (p) out.push(`+${pc(0.06 * p)} resistance`);
     }
@@ -318,14 +381,20 @@ function selfText(s: Section, dur: string, last: number): string[] {
   return out;
 }
 
-/** What the Skill cards in a spell are worth outside a fight. */
-export function outsideText(sp: Spell): string[] {
-  const out: string[] = [];
-  for (const s of sp.sections) for (const k of skillsOf(s)) out.push(`${CARD[k].name} +${10 * n(s, k)}%: ${CARD[k].outside}`);
-  for (const k of COUNTERS) if (sp.sections.some((s) => n(s, k))) out.push(`${CARD[k].name}: ${CARD[k].outside}`);
-  const el = elementOf(sp);
-  if (el) out.push(`${ELEMENT[el].name}: ${ELEMENT[el].outside}`);
-  return out;
+/** What the spell does in town: one job, in one line, and how long it lasts. */
+export function describeTown(sp: Spell): string[] {
+  const s = sp.sections[0]!, job = jobsOf(sp)[0], el = elementOf(sp);
+  if (!job) return [];
+  const jobs = 1 + 2 * n(s, 'time');
+  const lasts = sp.whole.sustain ? 'Stays on until you drop it. Its mana is locked while it is on.' : `Lasts ${jobs} job${jobs > 1 ? 's' : ''}.`;
+  const hush = sp.whole.hush ? ['Hidden: people do not notice it, so they do not brace.'] : [];
+  if (job.k === 'skill') {
+    const more = helps(el, job.skill);
+    return [`+${job.n + more} ${CARD[job.skill].name} for ${TOWN_WORD[job.skill]} at the ${SKILL_AT[job.skill].name.replace('The ', '')}.${more ? ` ${job.n} from the cards, ${more} from ${ELEMENT[el!].name}.` : ''}`, lasts, ...hush];
+  }
+  if (job.k === 'heal') return [`Heals ${job.targets > 9 ? 'everyone nearby' : job.targets > 1 ? `${job.targets} people` : 'one person'} for ${job.each}${job.targets > 1 ? ' each' : ''}.`];
+  if (job.k === 'read') return ['Shows the real numbers of whoever you deal with.', lasts, ...hush];
+  return [`Ends ${job.n > 1 ? `${job.n} spells` : 'one spell'} on whoever you deal with: an enchanted lock, or someone bracing against you.`, lasts, ...hush];
 }
 
 /** Keeps only what a stored spell should hold, so an edited or old save can never break the game. */

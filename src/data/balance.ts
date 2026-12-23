@@ -26,21 +26,22 @@ export const B = {
   hotShare: 0.5,
   areaShare: 0.5,
   areaMore: 0.1,
+  areaHeal: 0.65,
 
   rounds: 3, // Skill cards, summons, turrets, altars, traps
   zoneRounds: 2, // walls
   timeRounds: 3,
 
-  skill: { weapon: 0.3, armor: 14, body: 1, mind: 9, voice: 0.3, senses: 0.12, craft: 0.2, stride: 0.09 },
-  hinder: { weapon: 0.12, armor: 12, body: 1, mind: 0.08, voice: 0.16, senses: 0.12, craft: 14, stride: 0.12 },
+  skill: { weapon: 0.3, armor: 14, stamina: 1, wellspring: 9, command: 0.3, precision: 0.12, reinforce: 0.2, dodge: 0.09 },
+  hinder: { weapon: 0.12, armor: 12, stamina: 1, wellspring: 0.08, command: 0.16, precision: 0.12, reinforce: 14, dodge: 0.12 },
   weaponDamage: 22, // extra per Strike hit, per Damage copy
   thorns: 0.3, // Armor + Damage
   reflect: 0.45, // Damage + Protection + Time
-  keen: 0.3, // Senses + Damage: critical damage
+  keen: 0.3, // Precision + Damage: critical damage
   resist: 0.14, // Protection + Time
   bodyRegen: 16,
-  steady: 0.2, // Voice + Protection: less from special moves
-  charge: 35, // Stride + Damage: next Strike
+  steady: 0.2, // Command + Protection: less from special moves
+  charge: 35, // Dodge + Damage: next Strike
   hindrance: 0.12, // Time alone on a foe
   breakShield: 90, // shield points one Break removes
 

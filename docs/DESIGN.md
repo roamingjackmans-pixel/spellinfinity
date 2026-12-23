@@ -21,7 +21,15 @@ page explains them. If it disagrees with the code, the code is right and this pa
 100 armor, 2 constitution, four hits of 120: 20 + 20 + 80 + 80 = 200. A unit test holds this example.
 
 ## Spells
-A spell is one to three sections. Each section has one Carrier plus any other cards. Hush, Thrift and the Binding cards
+A spell has one use. Every card says where it works: fights only, town only, or both, and then it does the same in both.
+
+| Fights only | Town only | Both |
+|---|---|---|
+| Wall, Trap, Summon, Altar, Turret | Body, Mind, Voice, Senses, Craft, Stride | Self, Touch, Missile, Area |
+| Weapon, Armor, Stamina, Wellspring, Command, Precision, Reinforce, Dodge | | Protection, Time, Hush, Sustain |
+| Damage, Homing, Ricochet, Spray, Thrift, Ward, Trigger, Vessel | | Read, Break |
+
+A spell is one to three sections (one in town). Each section has one Carrier plus any other cards. Hush, Thrift and the Binding cards
 apply to the whole spell.
 
 Cost of a section = (sum of card cost x copies) x Spray x Ricochet x place in the chain.
@@ -66,7 +74,8 @@ One main hand, one off hand, one outfit. Each shifts stats and has one perk. The
 Their next move is hidden unless you read it. After round 12 a boss hits 12% harder every round.
 
 ## Town
-Three separate town spells, 100 mana a day. Only the gap counts: your copies of the skill minus theirs.
+Three separate town spells, 100 mana a day. Each does one job: one everyday skill, healing, Read or Break. Only the gap
+counts: your copies of the skill minus theirs.
 
 | Place | Skill | What happens |
 |---|---|---|
@@ -76,8 +85,10 @@ Three separate town spells, 100 mana a day. Only the gap counts: your copies of 
 | Old Library | Mind | A riddle; each copy of gap crosses out a wrong answer |
 | The Tipsy Newt | Senses | Find the thief; each copy of gap clears an innocent |
 | The Docks | Body | Arm-wrestle one of three rivals |
+| Infirmary | healing | Three wounds of 40 to 200 health. Heals land for what they do in a fight; people pay when whole |
 
-A suitable element adds one copy (single base) or two (mixed). If someone reads better than your spell is hushed, they
+An element helps one skill, by one copy (single base) or two (mixed), and is refused on any other. Read shows real numbers.
+Break ends one spell: the enchantment on a better chest, or a rival bracing against you. If someone reads better than your spell is hushed, they
 notice and brace. Spells last one job, two more per Time card, or stay on with Sustain. Each place has work once a day;
 sleeping at the inn starts the next one. The Practice Yard has a dummy whose armor, constitution and resistance you set.
 

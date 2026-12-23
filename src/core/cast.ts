@@ -89,17 +89,17 @@ function sectionTouch(b: Battle, c: Cast, t: Unit, s: Section): void {
     const put = (k: FxKey, v: number): void => void addFx(b, t, { k, n: v, r, g: `foe${c.slot}.${sk}` });
     const q = n(s, sk);
     if (sk === 'weapon') put('weak', H.weapon * q);
-    else if (sk === 'voice') put('hushed', H.voice * q);
+    else if (sk === 'command') put('hushed', H.command * q);
     else if (sk === 'armor') put('brittle', H.armor * q);
-    else if (sk === 'body') put('worn', H.body * q);
-    else if (sk === 'mind') put('frail', H.mind * q);
-    else if (sk === 'senses') put('blind', H.senses * q);
-    else if (sk === 'craft') {
-      t.shield = Math.max(0, t.shield - H.craft * q * 3);
+    else if (sk === 'stamina') put('worn', H.stamina * q);
+    else if (sk === 'wellspring') put('frail', H.wellspring * q);
+    else if (sk === 'precision') put('blind', H.precision * q);
+    else if (sk === 'reinforce') {
+      t.shield = Math.max(0, t.shield - H.reinforce * q * 3);
       ev(b, { t: 'shield', to: t.id, n: 0, shield: t.shield });
-      put('brittle', H.craft * q * 0.5);
+      put('brittle', H.reinforce * q * 0.5);
     } else {
-      put('clumsy', H.stride * q);
+      put('clumsy', H.dodge * q);
       put('slowed', 1);
     }
   }
@@ -232,7 +232,7 @@ function allyBuff(b: Battle, u: Unit, s: Section): void {
   else if (p) heal(b, u, p * B.power * 0.6);
   if (n(s, 'weapon')) addFx(b, u, { k: 'might', n: B.skill.weapon * n(s, 'weapon'), r });
   if (n(s, 'armor')) addFx(b, u, { k: 'fort', n: B.skill.armor * n(s, 'armor'), r });
-  if (n(s, 'stride')) addFx(b, u, { k: 'evade', n: B.skill.stride * n(s, 'stride'), r });
+  if (n(s, 'dodge')) addFx(b, u, { k: 'evade', n: B.skill.dodge * n(s, 'dodge'), r });
 }
 
 export function selfCast(b: Battle, c: Cast, s: Section, u: Unit, how: 'self' | 'area' | 'chain' | 'altar'): void {
@@ -242,7 +242,8 @@ export function selfCast(b: Battle, c: Cast, s: Section, u: Unit, how: 'self' | 
   const d = n(s, 'damage'), p = n(s, 'protection'), t = n(s, 'time');
   const grow = param(c.el, 'grow');
   const mir = param(c.el, 'mirror');
-  const m = (grow ? growth(b, grow) : 1) * (mir ? 1 + mir.buff! : 1) * (how === 'area' ? 0.9 : 1);
+  const full = (grow ? growth(b, grow) : 1) * (mir ? 1 + mir.buff! : 1);
+  const m = full * (how === 'area' ? 0.9 : 1);
   const r = sustain ? 999 : B.rounds + t * B.timeRounds + (param(c.el, 'tough')?.r ?? 0);
   const name = sp ? nameOf(sp) : 'a spell';
   const skills = skillsOf(s);
@@ -272,28 +273,28 @@ export function selfCast(b: Battle, c: Cast, s: Section, u: Unit, how: 'self' | 
       if (n(s, 'ricochet')) put('deflect', Math.min(0.9, 0.3 * n(s, 'ricochet')));
       if (c.next.length) put('hook', 1, { next: c.next, slot: c.slot, from: c.idx });
       c.next = [];
-    } else if (k === 'body') {
-      put('con', Math.max(1, Math.round(S.body * q)));
+    } else if (k === 'stamina') {
+      put('con', Math.max(1, Math.round(S.stamina * q)));
       if (d) put('weapon', 0, { extra: d * B.weaponDamage * 2 * m * c.pow, slot: c.slot });
       if (p) put('regen', B.bodyRegen * p * m);
-    } else if (k === 'mind') {
-      put('mana', Math.round(S.mind * q));
+    } else if (k === 'wellspring') {
+      put('mana', Math.round(S.wellspring * q));
       if (d && foe) stagger(b, foe, 45 * d);
-      if (p) addFx(b, u, { k: 'ward', n: p, r, g: `${g}.mind`, name, hush: c.hush });
-    } else if (k === 'voice') {
-      put('lead', S.voice * q);
-      if (d) for (const f of foes(b)) addFx(b, f, { k: 'weak', n: 0.08 * d, r: B.rounds, g: `voice${c.slot}` });
+      if (p) addFx(b, u, { k: 'ward', n: p, r, g: `${g}.wellspring`, name, hush: c.hush });
+    } else if (k === 'command') {
+      put('lead', S.command * q);
+      if (d) for (const f of foes(b)) addFx(b, f, { k: 'weak', n: 0.08 * d, r: B.rounds, g: `command${c.slot}` });
       if (p) put('steady', Math.min(0.6, B.steady * p));
-    } else if (k === 'senses') {
-      put('focus', S.senses * q);
+    } else if (k === 'precision') {
+      put('focus', S.precision * q);
       if (d) put('keen', B.keen * d * m);
       if (p) put('foresight', 1), reveal(b, 1);
-    } else if (k === 'craft') {
-      put('craft', S.craft * q);
-      if (d && foe) addFx(b, foe, { k: 'brittle', n: 10 * d, r: B.rounds, g: `craft${c.slot}` });
+    } else if (k === 'reinforce') {
+      put('craft', S.reinforce * q);
+      if (d && foe) addFx(b, foe, { k: 'brittle', n: 10 * d, r: B.rounds, g: `reinforce${c.slot}` });
       if (p) for (const f of field(b)) heal(b, f, f.max * 0.4 * p);
     } else {
-      put('evade', S.stride * q);
+      put('evade', S.dodge * q);
       if (d) put('charge', B.charge * d * m);
       if (p) put('resist', 0.06 * p);
     }
@@ -302,7 +303,7 @@ export function selfCast(b: Battle, c: Cast, s: Section, u: Unit, how: 'self' | 
     if (d && p && t) put('thorns', B.reflect * d * m), (power += 25 * d);
     else if (p && t) put('resist', B.resist * p * m), (power += 25 * p);
     else if (p) {
-      const v = p * B.power * m * c.pow * (how === 'area' ? 0.65 : 1);
+      const v = p * B.power * full * c.pow * (how === 'area' ? B.areaHeal : 1);
       power += v;
       heal(b, u, v);
       const ag = param(c.el, 'again');
@@ -366,13 +367,13 @@ function place(b: Battle, c: Cast, s: Section, kind: 'wall' | 'trap' | 'summon' 
   const u = makeUnit(b, kind, name, c.el ?? 'plain', hp * hpMul, ttl, per);
   if (kind === 'summon') {
     if (n(s, 'armor')) u.armor += B.skill.armor * n(s, 'armor');
-    if (n(s, 'stride')) u.eva += B.skill.stride * n(s, 'stride');
-    if (n(s, 'body')) u.max = u.hp = Math.round(u.hp * (1 + 0.3 * n(s, 'body')));
+    if (n(s, 'dodge')) u.eva += B.skill.dodge * n(s, 'dodge');
+    if (n(s, 'stamina')) u.max = u.hp = Math.round(u.hp * (1 + 0.3 * n(s, 'stamina')));
     if (n(s, 'weapon')) per.share *= 1 + B.skill.weapon * n(s, 'weapon');
-    if (n(s, 'senses')) u.crit += B.skill.senses * n(s, 'senses');
-    if (n(s, 'voice')) per.share *= 1 + 0.15 * n(s, 'voice');
-    if (n(s, 'mind')) per.shots += 0.25 * n(s, 'mind');
-    if (n(s, 'craft')) per.heal += 6 * n(s, 'craft');
+    if (n(s, 'precision')) u.crit += B.skill.precision * n(s, 'precision');
+    if (n(s, 'command')) per.share *= 1 + 0.15 * n(s, 'command');
+    if (n(s, 'wellspring')) per.shots += 0.25 * n(s, 'wellspring');
+    if (n(s, 'reinforce')) per.heal += 6 * n(s, 'reinforce');
   }
   if (param(c.el, 'ambush')) u.fx.push({ k: 'hidden', n: 0.6, r: 999 });
   const air = param(c.el, 'push');

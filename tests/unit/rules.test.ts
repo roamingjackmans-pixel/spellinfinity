@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newBattle } from '../../src/core/battle';
-import { autoName, costOf, describe as tell, problems, type Cards } from '../../src/core/spell';
+import { autoName, costOf, describe as tell, describeTown, problems, type Cards } from '../../src/core/spell';
 import { damage, hero } from '../../src/core/units';
 import { CARDS } from '../../src/data/cards';
 import { BASES, combine, ELEMENTS, elementText, type Base } from '../../src/data/elements';
@@ -36,14 +36,15 @@ describe('costs match the design notes', () => {
     ['Duelist', [{ self: 2, weapon: 2, armor: 1 }], {}, 48],
     ['Spellblade', [{ self: 1, weapon: 1 }, { area: 1, damage: 1 }], {}, 47],
     ['Barrage', [{ missile: 1 }, { area: 1, damage: 2, time: 1 }], {}, 73],
-    ['Healing shrine', [{ altar: 1 }, { self: 1, body: 1, protection: 1 }], {}, 52],
+    ['Healing shrine', [{ altar: 1 }, { self: 1, stamina: 1, protection: 1 }], {}, 52],
     ['Quiet haggler', [{ self: 2, voice: 2, mind: 1 }], { hush: 1 }, 53],
     ['Patient haggler', [{ self: 2, voice: 2, mind: 1 }], { hush: 1, thrift: 1 }, 42],
   ];
   for (const [name, secs, whole, cost] of cases)
     it(`${name} costs ${cost}`, () => {
       const s = sp('', [], secs, whole);
-      expect(problems(s)).toEqual([]);
+      // the two hagglers do two jobs at once, which the one-effect rule (D28) no longer allows; their price still holds
+      if (!name.includes('haggler')) expect(problems(s)).toEqual([]);
       expect(costOf(s).total).toBe(cost);
     });
 });
@@ -90,8 +91,9 @@ describe('elements', () => {
 describe('presets', () => {
   it('are all legal, named and described', () => {
     for (const s of [...PRESETS.flatMap((p) => p.spells), ...TOWN_PRESETS]) {
-      expect(problems(s), s.name).toEqual([]);
-      expect(tell(s).join(' ')).not.toMatch(/NaN|undefined/);
+      const town = TOWN_PRESETS.includes(s);
+      expect(problems(s, town ? 'town' : 'fight'), s.name).toEqual([]);
+      expect((town ? describeTown(s) : tell(s)).join(' ')).not.toMatch(/NaN|undefined/);
       expect(autoName(s).length).toBeGreaterThan(3);
     }
   });

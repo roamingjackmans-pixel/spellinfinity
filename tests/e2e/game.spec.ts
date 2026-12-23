@@ -157,6 +157,33 @@ test('town: cast, haggle, pick a lock, sleep', async ({ page }) => {
   await expect(page.locator('.bossplate')).toContainText('Padded Percival');
 });
 
+test('one use per spell: the workshop, the infirmary and saved spells', async ({ page }) => {
+  const card = (id: string) => page.locator(`.palette [data-card=${id}]`);
+  await page.click('.tab:has-text("Spells")');
+  await expect(card('craft')).toHaveCount(0);
+  await expect(card('reinforce')).toHaveCount(1);
+  await page.click('.seg button:has-text("Town")');
+  await expect(card('reinforce')).toHaveCount(0);
+  await expect(card('damage')).toHaveCount(0);
+  // a second everyday skill takes the place of the first
+  await page.click('.spellcard:has-text("Long Stride")');
+  await card('craft').click();
+  expect(await dev(page, (d) => Object.keys(d.app.save.town[2].sections[0].cards))).toEqual(['self', 'craft']);
+  await page.click('text=Ready-made spells');
+  await page.locator('.preset', { hasText: 'Kind Hands' }).click();
+  await expect(page.locator('.tells .where')).toHaveText('Fights and town');
+  await page.click('.tab:has-text("Town")');
+  await page.click('.ts-row .btn:has-text("Heal")');
+  const gold = await dev(page, (d) => d.app.save.gold);
+  await page.locator('.patient').first().locator('.btn').click();
+  await expect(page.locator('.outcome')).toContainText('well again');
+  expect(await dev(page, (d) => d.app.save.gold)).toBe(gold + 20);
+  await page.reload();
+  await page.click('.tab:has-text("Town")');
+  await page.click('[data-place=infirmary]');
+  await expect(page.locator('.patient').first()).toContainText('well again');
+});
+
 test('codex, settings and a broken save', async ({ page }) => {
   await page.click('.tab:has-text("Codex")');
   await page.click('text=41 elements');

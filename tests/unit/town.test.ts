@@ -1,22 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { contest, crossed, newTown, priceAt, riddle, rivals, sleep, stock, strangers, townCast, townDrop, townPrice, townSpend, townWhyNot, TOWN_MANA } from '../../src/core/town';
+import { contest, crossed, newTown, priceAt, riddle, rivals, sleep, stock, strangers, townCast, townDrop, townSpend, townWhyNot, TOWN_MANA } from '../../src/core/town';
 import { costOf, emptySpell, problems, type Spell } from '../../src/core/spell';
 import { PLACES } from '../../src/data/town';
-import { sp, TOWN_PRESETS } from '../../src/data/presets';
+import { sp, TOWN_BOOK, TOWN_PRESETS } from '../../src/data/presets';
 
 const set = (...s: Spell[]): Spell[] => [...s, ...Array.from({ length: 3 - s.length }, emptySpell)];
-const who = (level: number, read = 0, guard = 0) => ({ name: 'Rival', level, read, guard, pay: 10, note: '' });
+const who = (level: number, read = 0, guard = 0) => ({ name: 'Rival', level, read, guard, charm: 0, pay: 10, note: '' });
 
 describe('town', () => {
   it('ready-made town spells are valid and affordable', () => {
-    for (const s of TOWN_PRESETS) {
-      expect(problems(s)).toEqual([]);
+    for (const s of [...TOWN_BOOK, ...TOWN_PRESETS]) {
+      expect(problems(s, 'town'), s.name).toEqual([]);
       expect(costOf(s).total).toBeLessThanOrEqual(TOWN_MANA);
     }
   });
-  it('only the gap counts, and the element suits one place', () => {
+  it('only the gap counts', () => {
     const t = newTown(5);
-    const spells = set(sp('', [], [{ self: 1, voice: 3 }]), sp('', ['light', 'fire'], [{ self: 1, voice: 1 }]));
+    const spells = set(sp('', [], [{ self: 1, voice: 3 }]), sp('', ['fire', 'light'], [{ self: 1, voice: 1 }]));
     expect(contest(t, 'market', who(2)).gap).toBe(-2);
     expect(townCast(t, spells, 0)).toBe('');
     expect(contest(t, 'market', who(2)).gap).toBe(1);
@@ -29,14 +29,12 @@ describe('town', () => {
     expect(contest(loud, 'market', who(1, 1, 2)).theirs).toBe(3);
     expect(contest(quiet, 'market', who(1, 1, 2)).theirs).toBe(1);
   });
-  it('rewriting a slot does not change the spell already running, and Thrift saves nothing', () => {
+  it('rewriting a slot does not change the spell already running', () => {
     const t = newTown(5);
     const spells = set(sp('', [], [{ self: 1, voice: 1 }], { sustain: 1 }));
     townCast(t, spells, 0);
     spells[0]!.sections[0]!.cards.voice = 5;
     expect(contest(t, 'market', who(2)).mine).toBe(1);
-    const cheap = sp('', [], [{ self: 1, voice: 3 }], { thrift: 2 });
-    expect(townPrice(cheap).total).toBe(costOf(sp('', [], [{ self: 1, voice: 3 }])).total);
   });
   it('spells pay mana, last one job, longer with Time, and stay with Sustain', () => {
     const t = newTown(5);

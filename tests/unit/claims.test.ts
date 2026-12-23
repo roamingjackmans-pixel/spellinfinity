@@ -37,14 +37,14 @@ function helper(b: Battle, hp: number): Unit {
 
 describe('buffs add up', () => {
   it.each<[string, Cards, Base[], FxKey]>([
-    ['air + Stride', { self: 1, stride: 3 }, ['air'], 'evade'], ['light + Senses', { self: 1, senses: 3 }, ['light'], 'focus'], ['siren + Voice', { self: 1, voice: 2 }, ['water', 'air', 'void'], 'lead'],
-    ['gold + Mind', { self: 1, mind: 2 }, ['fire', 'earth', 'light'], 'mana'], ['gravity + Body', { self: 1, body: 3 }, ['earth', 'void'], 'con'], ['meteor + Armor', { self: 1, armor: 2 }, ['fire', 'earth', 'void'], 'fort'],
+    ['air + Dodge', { self: 1, dodge: 3 }, ['air'], 'evade'], ['light + Precision', { self: 1, precision: 3 }, ['light'], 'focus'], ['siren + Command', { self: 1, command: 2 }, ['water', 'air', 'void'], 'lead'],
+    ['gold + Wellspring', { self: 1, wellspring: 2 }, ['fire', 'earth', 'light'], 'mana'], ['gravity + Stamina', { self: 1, stamina: 3 }, ['earth', 'void'], 'con'], ['meteor + Armor', { self: 1, armor: 2 }, ['fire', 'earth', 'void'], 'fort'],
     ['oath + Armor and Damage', { self: 1, armor: 2, damage: 2 }, ['fire', 'water', 'void'], 'thorns'],
   ])('%s gives more than the cards alone', (_n, cards, els, k) => expect(gained(cards, els, k)).toBeGreaterThan(gained(cards, [], k)));
   it('two Skill cards in one spell both count', () => {
-    expect(gained({ self: 2, weapon: 3, body: 1, damage: 1 }, [], 'weapon')).toBeCloseTo(0.9);
-    expect(gained({ self: 1, mind: 1, protection: 2, ward: 1 }, [], 'ward')).toBe(3);
-    const b = lab(one({ missile: 1, armor: 3, craft: 1, damage: 1 }));
+    expect(gained({ self: 2, weapon: 3, stamina: 1, damage: 1 }, [], 'weapon')).toBeCloseTo(0.9);
+    expect(gained({ self: 1, wellspring: 1, protection: 2, ward: 1 }, [], 'ward')).toBe(3);
+    const b = lab(one({ missile: 1, armor: 3, reinforce: 1, damage: 1 }));
     cast(b);
     expect(sum(boss(b), 'brittle')).toBe(36 + 7);
   });
