@@ -104,7 +104,11 @@ export class App {
       h('header', { class: 'topbar' }, h('h1', null, 'Spell Infinity'), h('nav', { 'aria-label': 'Screens' }, TABS.map(([id, name]) => h('button', { type: 'button', class: 'tab', 'aria-current': this.screen === id ? 'page' : false, on: { click: () => (sfx.click(), this.go(id)) } }, name))), h('span', { class: 'gold' }, `${this.save.gold} gold`), btn('Settings', () => this.settings(), 'quiet')),
       body,
     );
-    for (const el of this.root.querySelectorAll<HTMLElement>('[data-scroll], .palette, .table, .result, .place')) el.scrollTop = this.keep.get(`${this.screen}/${el.className.split(' ')[0]}`) ?? 0;
+    for (const el of this.root.querySelectorAll<HTMLElement>('[data-scroll], .palette, .table, .result, .place')) {
+      // a new box is already at the top; setting it again would force an extra layout
+      const y = this.keep.get(`${this.screen}/${el.className.split(' ')[0]}`);
+      if (y) el.scrollTop = y;
+    }
     if (focus >= 0) {
       const all = [...this.root.querySelectorAll<HTMLElement>('button, input, select')];
       const same = all.find((x) => label && (x.getAttribute('aria-label') ?? x.textContent) === label && Math.abs(all.indexOf(x) - focus) < 8);

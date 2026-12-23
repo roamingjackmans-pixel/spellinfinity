@@ -9,7 +9,7 @@ import { at, box, line, mix, oval, poly, type G } from '../render/shapes';
 import { sfx } from '../audio/audio';
 import type { App } from './app';
 import { openBuilder } from './builder';
-import { btn, h, pic, put, toast, type Child } from './dom';
+import { again, btn, h, pic, put, toast, type Child } from './dom';
 import { spellCard } from './parts';
 
 let open: PlaceId | 'inn' | null = null;
@@ -30,7 +30,19 @@ const HOUSES: Record<PlaceId | 'inn' | 'yard', { x: number; w: number; h: number
   docks: { x: 990, w: 130, h: 84, wall: '#9fb4c4', roof: '#5a6f86', name: 'The Docks' },
   yard: { x: 1146, w: 120, h: 70, wall: '#a67c4e', roof: '#c9a66b', name: 'Practice Yard' },
 };
-function street(g: G, app: App): void {
+/** The street never changes, so it is painted once. Only you move. */
+function street(app: App): HTMLCanvasElement {
+  const c = again('street', () => pic(1280, 314, () => {}, 'street-pic', false));
+  const g = c.getContext('2d')!, k = c.width / 1280;
+  g.setTransform(k, 0, 0, k, 0, 0);
+  if (houses?.width !== c.width) houses = pic(1280, 314, (b) => (b.translate(0, -68), paintHouses(b)), '', false);
+  g.drawImage(houses, 0, 0, 1280, 314);
+  const spot = open ? HOUSES[open] : HOUSES.inn;
+  at(g, spot.x + spot.w / 2 + (open ? -34 : 80), 274, () => drawHero(g, 1, app.save.gear), 0, 0.5);
+  return c;
+}
+let houses: HTMLCanvasElement | null = null;
+function paintHouses(g: G): void {
   const W = 1280, G0 = 300;
   box(g, '#5b9fd0', 0, 0, W, 400), oval(g, '#fff3c0', 1090, 122, 30);
   for (const [x, y, s] of [[190, 116, 1], [560, 104, 1.1], [880, 128, 0.9]] as const) at(g, x, y, () => (oval(g, '#eaf6ff', 0, 0, 44, 15), oval(g, '#eaf6ff', 24, -10, 28, 17), oval(g, '#eaf6ff', -20, -7, 22, 13)), 0, s);
@@ -62,8 +74,6 @@ function street(g: G, app: App): void {
       if (id === 'tavern') box(g, '#f6ead0', x + w - 8, y - hh + 8, 40, 30, 5), oval(g, '#4fae4a', x + w + 12, y - hh + 23, 9, 6);
     }
   }
-  const spot = open ? HOUSES[open] : HOUSES.inn;
-  at(g, spot.x + spot.w / 2 + (open ? -34 : 80), G0 + 42, () => drawHero(g, 1, app.save.gear), 0, 0.5);
 }
 
 export function townScreen(app: App): HTMLElement {
@@ -75,7 +85,7 @@ export function townScreen(app: App): HTMLElement {
     sfx.click();
     app.render();
   };
-  const scene = h('div', { class: 'street' }, pic(1280, 314, (g) => (g.translate(0, -68), street(g, app)), 'street-pic', false), Object.entries(HOUSES).map(([id, b]) => h('button', { type: 'button', class: `house ${open === id ? 'on' : ''}`, 'data-place': id, style: `left:${(b.x / 1280) * 100}%;width:${(b.w / 1280) * 100}%`, on: { click: () => (id === 'yard' ? app.yard() : go(id as PlaceId)) } }, h('span', null, b.name, t.done[id as PlaceId] && id !== 'market' && h('small', null, 'done today')))));
+  const scene = h('div', { class: 'street' }, street(app), Object.entries(HOUSES).map(([id, b]) => h('button', { type: 'button', class: `house ${open === id ? 'on' : ''}`, 'data-place': id, style: `left:${(b.x / 1280) * 100}%;width:${(b.w / 1280) * 100}%`, on: { click: () => (id === 'yard' ? app.yard() : go(id as PlaceId)) } }, h('span', null, b.name, t.done[id as PlaceId] && id !== 'market' && h('small', null, 'done today')))));
 
   const mySpells = h('section', { class: 'town-spells' }, h('div', { class: 'ts-head' }, h('b', null, `Day ${t.day}`), h('span', { class: 'manabar', role: 'meter', 'aria-valuenow': t.mana, 'aria-valuemax': 100, 'aria-label': 'Mana for today' }, h('i', { style: `width:${t.mana}%` }), h('span', null, `${t.mana} mana left today`)), h('span', { class: 'gold' }, `${app.save.gold} gold`)),
     spells.map((sp, i) => {

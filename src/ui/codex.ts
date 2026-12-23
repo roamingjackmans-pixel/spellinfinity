@@ -4,7 +4,7 @@ import { ELEMENTS, elementText, TRAITS } from '../data/elements';
 import { drawSummon } from '../render/figures';
 import { at } from '../render/shapes';
 import type { App } from './app';
-import { h, pic, put } from './dom';
+import { again, h, pic, put } from './dom';
 import { CAT_NAME, cardIcon, gem } from './parts';
 
 let page: 'rules' | 'cards' | 'elements' = 'rules';
@@ -30,7 +30,7 @@ export function codexScreen(app: App): HTMLElement {
     const hit = (...t: string[]): boolean => !q || t.some((x) => x.toLowerCase().includes(q));
     if (page === 'rules') put(list, RULES.filter(([a, b]) => hit(a, b)).map(([a, b]) => h('article', { class: 'rule' }, h('h3', null, a), h('p', null, b))));
     else if (page === 'cards') put(list, CARDS.filter((c) => hit(c.name, c.text, CAT_NAME[c.cat as Cat])).map((c) => h('article', { class: 'entry' }, cardIcon(c.id, 46), h('div', null, h('h3', null, c.name, h('small', null, `${CAT_NAME[c.cat]}, stacks to ${c.max}`)), h('p', null, c.text), c.more && h('p', { class: 'soft' }, `Extra copies: ${c.more}`), c.outside && h('p', { class: 'soft' }, `Outside a fight: ${c.outside}`)))));
-    else put(list, ELEMENTS.filter((e) => hit(e.name, e.lore, elementText(e.id), e.of.join(' '), e.summon.name)).map((e) => h('article', { class: 'entry el' }, h('div', { class: 'elart' }, gem(e.id, 52), pic(120, 104, (g) => at(g, 58, 98, () => drawSummon(g, e.id, 0.7, 0), 0, 0.82), '', false)), h('div', null, h('h3', null, e.name, h('small', null, e.of.length > 1 ? e.of.join(' + ') : 'base element')), h('p', null, elementText(e.id)), h('p', { class: 'soft' }, `Summons ${/^[AEIOU]/.test(e.summon.name) ? 'an' : 'a'} ${e.summon.name}: ${TRAITS[e.summon.trait]}.`), h('p', { class: 'soft' }, `Split up: ${e.split.text}.`), h('p', { class: 'soft' }, `In town: ${e.outside}`)))));
+    else put(list, ELEMENTS.filter((e) => hit(e.name, e.lore, elementText(e.id), e.of.join(' '), e.summon.name)).map((e) => h('article', { class: 'entry el' }, h('div', { class: 'elart' }, gem(e.id, 52), again(`summon/${e.id}`, () => pic(120, 104, (g) => at(g, 58, 98, () => drawSummon(g, e.id, 0.7, 0), 0, 0.82), '', false))), h('div', null, h('h3', null, e.name, h('small', null, e.of.length > 1 ? e.of.join(' + ') : 'base element')), h('p', null, elementText(e.id)), h('p', { class: 'soft' }, `Summons ${/^[AEIOU]/.test(e.summon.name) ? 'an' : 'a'} ${e.summon.name}: ${TRAITS[e.summon.trait]}.`), h('p', { class: 'soft' }, `Split up: ${e.split.text}.`), h('p', { class: 'soft' }, `In town: ${e.outside}`)))));
     if (!list.childElementCount) put(list, h('p', { class: 'hint' }, 'Nothing by that name.'));
   };
   fill();

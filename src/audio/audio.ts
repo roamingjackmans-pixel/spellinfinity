@@ -11,8 +11,13 @@ export function setVolume(v: number): void {
   level = v;
   if (out && ctx) out.gain.setTargetAtTime(v * 0.5, ctx.currentTime, 0.02);
 }
+let waking = 0;
+/** Starting audio takes a moment, so it happens right after the first press has been dealt with, never before it. */
 export function wake(): void {
-  if (level <= 0) return;
+  if (level <= 0 || waking || ctx?.state === 'running') return;
+  waking = window.setTimeout(() => ((waking = 0), start()));
+}
+function start(): void {
   if (!ctx) {
     try {
       ctx = new AudioContext();

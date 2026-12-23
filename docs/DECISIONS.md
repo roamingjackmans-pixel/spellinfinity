@@ -37,3 +37,5 @@
 - **D25. Saves are version 2.** Town spells remember the spell as it was cast, so editing the slot does not change what is
   already running. Version 1 saves are upgraded on load.
 - **D26. End turn ignores presses for a third of a second after the foes finish**, so skipping their turn cannot end yours.
+- **D27. Drawn pictures are reused.** A screen redraws on every click, and most of that was making canvases. `again()` in
+  `src/ui/dom.ts` hands back a picture that has left the page. Its key must name everything the picture depends on.

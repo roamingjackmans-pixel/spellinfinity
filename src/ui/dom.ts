@@ -43,6 +43,33 @@ export function pic(w: number, hh: number, paint: (g: G) => void, cls = '', cent
   return c;
 }
 
+const shelf = new Map<string, HTMLCanvasElement[]>();
+const lent = new Set<HTMLCanvasElement>();
+/**
+ * A picture that was drawn before and has since left the page, or a new one. A screen redraws on every click, and making
+ * canvases is most of that cost. The key must name everything the picture depends on.
+ */
+export function again(key: string, make: () => HTMLCanvasElement): HTMLCanvasElement {
+  const id = `${key}@${window.devicePixelRatio}`;
+  const list = shelf.get(id) ?? [];
+  if (!list.length) shelf.set(id, list);
+  let c = list.find((x) => !x.isConnected && !lent.has(x));
+  if (!c) {
+    c = make();
+    if (list.length < 16) list.push(c);
+  }
+  // a screen is built and put on the page in one go, so whatever is still loose afterwards is free again
+  if (!lent.size) queueMicrotask(tidy);
+  lent.add(c);
+  return c;
+}
+
+function tidy(): void {
+  lent.clear();
+  // a picture still tied to a closed screen would keep that whole screen in memory
+  for (const list of shelf.values()) for (const c of list) if (!c.isConnected) c.remove();
+}
+
 let tip: HTMLElement | null = null;
 /** One tooltip for everything with a data-tip, on hover and on keyboard focus. */
 export function installTips(): void {

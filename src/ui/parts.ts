@@ -4,18 +4,18 @@ import { box } from '../render/shapes';
 import { CARD, type CardId, type Cat } from '../data/cards';
 import type { ElId } from '../data/elements';
 import { carrierOf, costOf, elementOf, nameOf, problems, type Spell } from '../core/spell';
-import { h, pic, type Child } from './dom';
+import { again, h, pic, type Child } from './dom';
 
 export const CAT_COLOR: Record<Cat, string> = { carrier: '#3370c4', skill: '#26805a', modifier: '#b85420', counter: '#8a4fc0', binding: '#8a6410' };
 export const CAT_NAME: Record<Cat, string> = { carrier: 'Carrier', skill: 'Skill', modifier: 'Modifier', counter: 'Counter', binding: 'Binding' };
 
-export const gem = (el: ElId | null, size = 32, cls = 'gem'): HTMLCanvasElement => pic(size, size, (g) => drawGem(g, el, size / 2 - 0.5), cls);
+export const gem = (el: ElId | null, size = 32, cls = 'gem'): HTMLCanvasElement => again(`gem/${el}/${size}/${cls}`, () => pic(size, size, (g) => drawGem(g, el, size / 2 - 0.5), cls));
 export const cardIcon = (id: CardId, size = 36): HTMLCanvasElement =>
-  pic(size, size, (g) => {
+  again(`card/${id}/${size}`, () => pic(size, size, (g) => {
     box(g, CAT_COLOR[CARD[id].cat], 0, 0, size, size, size * 0.22);
     g.scale(size / 48, size / 48);
     drawCardIcon(g, id);
-  }, 'cardicon', false);
+  }, 'cardicon', false));
 
 /** "Missile, Damage x2, Spray" with small icons. */
 export function cardRow(sp: Spell, size = 20): HTMLElement {

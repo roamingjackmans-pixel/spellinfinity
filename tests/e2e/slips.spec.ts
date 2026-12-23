@@ -121,3 +121,23 @@ test('the keyboard can reach everything in a fight', async ({ page }) => {
   await page.keyboard.press('Tab');
   expect(await page.evaluate('document.activeElement?.dataset.k')).toBe('1');
 });
+
+test('reused pictures never go missing or blank', async ({ page }) => {
+  await open(page);
+  const seen = (sel: string): Promise<{ n: number; blank: number }> => page.evaluate((sel) => {
+    const all = [...document.querySelectorAll<HTMLCanvasElement>(`${sel} canvas`)];
+    return { n: all.length, blank: all.filter((c) => !c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.some((v) => v > 0)).length };
+  }, sel);
+  for (const tab of ['Spells', 'Town', 'Codex', 'Fight', 'Spells']) {
+    await page.getByRole('navigation').getByRole('button', { name: tab }).click();
+    const first = await seen('.screen');
+    // redraw a few times, one task each, the way clicks do
+    for (let i = 0; i < 4; i++) await page.evaluate(() => (window as never as { __si: { app: { render(): void } } }).__si.app.render());
+    expect(await seen('.screen'), tab).toEqual({ n: first.n, blank: 0 });
+  }
+  const under = await seen('.screen');
+  await page.getByRole('button', { name: 'Ready-made sets' }).click();
+  expect((await seen('dialog')).n).toBeGreaterThan(10);
+  expect((await seen('dialog')).blank).toBe(0);
+  expect(await seen('.screen')).toEqual(under);
+});

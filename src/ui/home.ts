@@ -7,7 +7,7 @@ import { at, box, mix, oval, poly } from '../render/shapes';
 import { sfx } from '../audio/audio';
 import type { App } from './app';
 import { openBuilder } from './builder';
-import { btn, h, pic } from './dom';
+import { again, btn, h, pic } from './dom';
 import { spellCard } from './parts';
 
 const portraits = new Map<string, HTMLCanvasElement>();
@@ -65,6 +65,6 @@ export function homeScreen(app: App): HTMLElement {
   return h('main', { class: 'screen home' }, row, h('div', { class: 'home-main' },
     h('section', { class: 'about', style: `--sky:${mix(d.sky[0], '#141b33', 0.35)}` }, h('h2', null, d.name, ' ', h('small', null, d.title)), h('p', null, d.blurb), h('div', { class: 'facts' }, h('span', null, h('b', null, d.hp), ' health'), h('span', null, h('b', null, d.armor), ' armor'), h('span', null, h('b', null, d.con), ' constitution'), h('span', null, h('b', null, `${Math.round(d.res * 100)}%`), ' resistance'), !!d.far && h('span', null, 'Fights from out of reach')), h('ul', null, d.tips.map((t) => h('li', null, t)), d.helpers && h('li', null, d.helpers)), h('div', { class: 'row' }, btn(`Fight ${d.name}`, () => app.start(d.id), 'main go', { disabled: !ready }), h('span', { class: 'soft' }, s.tries[d.id] ? `${s.tries[d.id]} ${s.tries[d.id] === 1 ? 'try' : 'tries'} so far. ` : '', `First win pays ${d.gold} gold.`))),
     h('section', { class: 'kit' }, h('h2', null, 'Your spells'), h('div', { class: 'kitspells' }, s.spells.map((sp, i) => spellCard(sp, { key: String(i + 1), onClick: () => openBuilder(app, 'spells', i) }))), h('h2', null, 'Supplies'), supplies),
-    h('section', { class: 'wear' }, h('h2', null, 'Your gear'), h('div', { class: 'wearing' }, pic(150, 184, (g) => (oval(g, 'rgba(0,0,0,.25)', 74, 172, 42, 7), at(g, 68, 170, () => drawHero(g, 0.8, s.gear), 0, 0.72)), 'heropic', false), h('dl', null, STAT.map(([k, name, f, tip]) => h('div', { tip }, h('dt', null, name), h('dd', null, f(stats[k])))))), gearPick('main', 'Main hand'), gearPick('off', 'Off hand'), gearPick('outfit', 'Outfit')),
+    h('section', { class: 'wear' }, h('h2', null, 'Your gear'), h('div', { class: 'wearing' }, again(`hero/${Object.values(s.gear).join()}`, () => pic(150, 184, (g) => (oval(g, 'rgba(0,0,0,.25)', 74, 172, 42, 7), at(g, 68, 170, () => drawHero(g, 0.8, s.gear), 0, 0.72)), 'heropic', false)), h('dl', null, STAT.map(([k, name, f, tip]) => h('div', { tip }, h('dt', null, name), h('dd', null, f(stats[k])))))), gearPick('main', 'Main hand'), gearPick('off', 'Off hand'), gearPick('outfit', 'Outfit')),
   ));
 }

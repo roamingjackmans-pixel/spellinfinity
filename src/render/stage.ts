@@ -54,6 +54,8 @@ interface Bolt {
   arc: number;
 }
 interface Pop {
+  /** Who a word belongs to, so several stack up. */
+  id?: number;
   x: number;
   y: number;
   t: number;
@@ -208,7 +210,11 @@ export class Stage {
     // numbers take turns around the body, so a volley can be read
     const spread = this.views.get(id)?.u.kind === 'boss' ? 88 : 34;
     const k = this.popN++ % 5;
-    this.pops.push({ x: x + [0, -1, 1, -0.5, 0.5][k]! * spread, y: y - 30 - [0, 26, 12, 52, 44][k]!, t: 0, text, c, size });
+    // words are wider than numbers, so they stack in one column instead
+    if (!/\d/.test(text)) {
+      const row = this.pops.filter((p) => p.id === id && p.t < 0.6).length % 5;
+      this.pops.push({ x, y: y - 40 - row * 22, t: 0, text, c, size, id });
+    } else this.pops.push({ x: x + [0, -1, 1, -0.5, 0.5][k]! * spread, y: y - 30 - [0, 26, 12, 52, 44][k]!, t: 0, text, c, size });
     if (this.pops.length > 40) this.pops.shift();
   }
 
