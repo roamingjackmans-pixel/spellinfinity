@@ -1,0 +1,16 @@
+node_modules
+/dist
+/test-results
+/playwright-report
+.env
+*.tmp
+.claude/worktrees
+.claude/settings.local.json
+
+# private notes: kept on this machine only, never published
+/Base Info/
+/research/
+/spell-infinity-build-brief.md
+
+# scratch output of the balance runs; the report itself is kept
+/docs/balance/.*.json

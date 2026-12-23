@@ -1,0 +1,24 @@
+{
+  "name": "spellinfinity",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Spell Infinity: build three spells out of cards and 41 elements, then out-think five bosses. A turn-based test bed for the magic system.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "balance": "vitest run --config vitest.sim.config.ts && node scripts/balance-show.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3",
+    "vite": "8.3.5",
+    "vitest": "5.1.0"
+  }
+}
