@@ -239,6 +239,8 @@ export class Stage {
         v.used = e.used;
         if (skip) return 0;
         // at most two flashes a second, however many hits land
+        const by = this.views.get(e.from);
+        if (by && by.u.side !== v.u.side && by.id !== 1 && !e.dot && Math.abs(by.lunge) < 0.4) by.lunge = by.u.side === 1 ? -0.75 : 0.75;
         if (!e.dot && !this.calm && this.time - v.flashAt > 0.5) (v.flash = 1), (v.flashAt = this.time);
         v.shake = e.dot ? 0.2 : Math.min(1, 0.3 + e.n / 150);
         if (!e.dot && e.n > 120 && !this.calm) this.quake = Math.min(1, e.n / 350);
@@ -516,7 +518,8 @@ export class Stage {
     const k = Math.max(0, Math.min(1, v.shown / v.u.max));
     if (k > 0.02) box(g, v.u.side === 0 ? '#4fd06a' : '#e8503c', x, y, w * k, 8, 4);
     if (v.shield > 0) box(g, '#9be8ff', x, y, w * Math.min(1, v.shield / v.u.max), 3, 1.5);
-    text(g, v.u.name, v.x, y + 20, 13, '#ffffff');
+    // neighbours stand close, so every other name sits one line lower, and a wall needs no name
+    if (v.u.kind !== 'wall') text(g, v.u.name, v.x, y + (v.tx === 482 || v.tx === 172 || v.tx === 525 ? 34 : 20), 13, '#ffffff');
     if (v.u.side === 0 && v.u.ttl < 900) text(g, `${v.u.ttl}`, v.x + w / 2 + 12, y + 4, 13, '#ffd35c');
     if (v.u.side === 1 && v.u.armor > 0) for (let i = 0; i < conOf(v.u); i++) oval(g, i < conOf(v.u) - v.used ? '#c9d2e2' : '#3a4672', x + 5 + i * 10, y - 8, 3.4);
   }

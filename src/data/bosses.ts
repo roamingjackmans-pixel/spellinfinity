@@ -148,7 +148,7 @@ export const BOSSES: BossDef[] = [
     id: 'vesper', name: 'Vesper Pale', title: 'the Polite Lich', level: 4, gold: 180,
     blurb: 'Died of boredom four hundred years ago. Still bored.', helpers: 'Raises Skeletons.',
     tips: ['Floats out of reach of Touch and plain Area.', 'Unravels your buffs unless they are hushed.', 'Everything special it does is magic. Silence hurts it.'],
-    hp: 1900, armor: 14, res: 0.24, resT: { light: -0.35, fire: -0.15, void: 0.4, plain: 0.05 }, con: 3, eva: 0.08, tough: 250, far: true,
+    hp: 1840, armor: 14, res: 0.24, resT: { light: -0.35, fire: -0.15, void: 0.4, plain: 0.05 }, con: 3, eva: 0.08, tough: 250, far: true,
     basic: 'touch', loop: [], rules: [{ if: 'heroBuffs', n: 2, move: 'dispel', cd: 3 }, { if: 'alone', n: 4, move: 'bones', cd: 5 }],
     phases: [{ at: 1, loop: ['soulbolt', 'bones', 'hex', 'graveward', 'frostfan', 'manaburn'], acts: 1 }, { at: 0.5, loop: ['deathbell', 'soulbolt', 'graveward', 'frostfan', 'hex', 'manaburn', 'soulbolt'], acts: 1, say: '"Oh," says Vesper Pale. "You are actually trying."' }],
     sky: ['#101a2e', '#2c4a5c'], ground: ['#3a4a52', '#26343c'], hills: '#1f3140',
@@ -157,7 +157,7 @@ export const BOSSES: BossDef[] = [
     id: 'kilnheart', name: 'Kilnheart', title: 'the Elder Dragon', level: 5, gold: 260,
     blurb: 'Older than the mountain it sleeps in. It built the mountain.', helpers: 'Calls two flying Whelps.',
     tips: ['A Deep Breath always comes before Kiln Breath. Be ready.', 'Its scales learn the element you used last. Mix them up.', 'Water and void bite deepest. Fire does almost nothing.'],
-    hp: 2850, armor: 30, res: 0.12, resT: { fire: 0.6, water: -0.25, void: -0.15, earth: 0.1 }, con: 4, eva: 0.04, tough: 320,
+    hp: 2700, armor: 30, res: 0.12, resT: { fire: 0.6, water: -0.25, void: -0.15, earth: 0.1 }, con: 4, eva: 0.04, tough: 320,
     basic: 'claws', loop: [], rules: [{ if: 'field', n: 3, move: 'tail', cd: 3 }],
     phases: [
       { at: 1, loop: ['claws', 'scales', 'tail', 'inhale', 'firebreath'], acts: 1 },

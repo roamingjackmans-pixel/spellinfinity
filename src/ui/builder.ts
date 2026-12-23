@@ -2,7 +2,11 @@
 import { CARD, CARDS, CONDS, type CardId, type Cat } from '../data/cards';
 import { BASES, combine, ELEMENT, ELEMENTS, elementText, type Base } from '../data/elements';
 import { B } from '../data/balance';
+import { BOSSES } from '../data/bosses';
 import { PRESETS } from '../data/presets';
+import { trial } from '../core/trial';
+import { randomSpell } from '../sim/builds';
+import { SKILLS } from '../data/cards';
 import { autoName, carrierOf, costOf, describe, elementOf, emptySpell, nameOf, opensChain, outsideText, problems, type Spell } from '../core/spell';
 import { sfx } from '../audio/audio';
 import { gearStats } from '../data/gear';
@@ -99,15 +103,17 @@ export function builderScreen(app: App): HTMLElement {
     const mix = !on && sp.els.length < 3 ? combine([...sp.els, b]) : null;
     const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
     return h('button', { type: 'button', class: `orb ${on ? 'on' : ''}`, style: `left:${50 + Math.cos(a) * 38}%;top:${50 + Math.sin(a) * 38}%`, 'aria-pressed': String(on), 'data-el': b, tip: on ? `Take out ${ELEMENT[b].name}` : mix && sp.els.length ? `Add ${ELEMENT[b].name} to make ${ELEMENT[mix].name}` : ELEMENT[b].name, on: { click: () => toggle(b) } }, gem(b, 46), h('span', null, ELEMENT[b].name));
-  }), h('div', { class: 'wheel-mid' }, gem(el, 74), h('b', null, el ? ELEMENT[el].name : 'No element')));
+  }), h('div', { class: 'wheel-mid' }, gem(el, 74), h('b', null, el ? ELEMENT[el].name : 'No element')), btn('All 41', () => allElements(app, sp, redo), 'tiny quiet all41'));
   const { total, lines } = costOf(sp);
   const bad = problems(sp);
   const max = kind === 'spells' ? gearStats(app.save.gear).mana : TOWN_MANA;
   const out = outsideText(sp);
+  const est = kind === 'spells' && !bad.length ? trial(sp, app.save.gear, app.bossId) : null;
   const result = h('section', { class: 'result', 'aria-label': 'Result' }, wheel,
     h('div', { class: 'r-head' }, h('input', { class: 'r-name', value: sp.name, placeholder: autoName(sp), maxlength: 28, 'aria-label': 'Spell name', on: { change: (e: Event) => ((sp.name = (e.target as HTMLInputElement).value), redo()) } }), h('span', { class: 'manacost big', tip: `${lines.map((l) => `${l.label}: ${l.value}`).join('\n')}\nTotal: ${total}` }, total)),
     bad.length ? h('ul', { class: 'problems' }, bad.map((p) => h('li', null, p))) : h('p', { class: 'castable' }, total > max ? `Too expensive for your ${max} mana.` : kind === 'spells' ? `Castable ${Math.floor(max / Math.max(1, total))} time${Math.floor(max / Math.max(1, total)) === 1 ? '' : 's'} a turn with your ${max} mana.` : `Your town day has ${max} mana.`),
     !bad.length && h('div', { class: 'tells' }, describe(sp).map((l) => h('p', null, l))),
+    est && (est.later > 0 || est.why) && h('div', { class: 'est' }, h('label', null, 'One cast at ', h('select', { 'aria-label': 'Boss to measure against', on: { change: (e: Event) => ((app.bossId = (e.target as HTMLSelectElement).value), app.render()) } }, BOSSES.map((b) => h('option', { value: b.id, selected: b.id === app.bossId }, b.name)))), h('p', { tip: 'An average of a few practice casts with your gear, after armor, constitution and resistance.' }, est.why || (est.now > 0 && est.later <= est.now * 1.03 ? h('span', null, h('b', null, est.now), ` damage, ${(est.now / Math.max(1, total)).toFixed(1)} per mana`) : h('span', null, est.now > 0 ? [h('b', null, est.now), ' now, '] : null, h('b', null, est.later), ` within 3 rounds, ${(est.later / Math.max(1, total)).toFixed(1)} per mana`)))),
     el && h('p', { class: 'eltext' }, h('b', null, `${ELEMENT[el].name}. `), elementText(el), ' ', h('i', null, ELEMENT[el].lore)),
     out.length > 0 && h('div', { class: 'outside' }, h('b', null, 'Outside a fight'), out.map((l) => h('p', null, l))),
     h('div', { class: 'r-foot' }, btn('Try it on the dummy', () => app.practice(kind === 'spells' ? slot : -1), '', { disabled: kind !== 'spells' || bad.length > 0 }), btn('Save a copy', () => {
@@ -115,9 +121,31 @@ export function builderScreen(app: App): HTMLElement {
       app.save.library.push(structuredClone(sp));
       app.persist();
       toast(`${nameOf(sp)} saved.`);
-    }, 'quiet'), btn('Clear', () => set(emptySpell()), 'quiet')));
+    }, 'quiet'), btn('Surprise me', () => set(surprise(max)), 'quiet', { tip: 'Fills this slot with a random spell you can afford.' }), btn('Clear', () => set(emptySpell()), 'quiet')));
 
   return h('main', { class: 'screen builder' }, top, h('div', { class: 'b-main' }, palette, table, result));
+}
+
+/** A random legal spell. This is only a menu button, so the clock may seed it. */
+function surprise(max: number): Spell {
+  const r = { rng: (Date.now() ^ (performance.now() * 1000)) | 0 };
+  if (kind === 'town') {
+    const at = (k: number): number => Math.abs(randomSpell(r).els.length * 7 + (r.rng >>> 3)) % k;
+    const s: Spell = { name: '', els: randomSpell(r).els, sections: [{ cards: { self: 1, [SKILLS[at(SKILLS.length)]!]: 2 + at(2) } }], whole: at(3) === 0 ? { hush: 1 } : {} };
+    return costOf(s).total <= max && !problems(s).length ? s : { ...s, els: [] };
+  }
+  for (let i = 0; i < 60; i++) {
+    const s = randomSpell(r);
+    delete s.cond;
+    if (s.whole.trigger) s.cond = 'half';
+    if (costOf(s).total <= max) return s;
+  }
+  return randomSpell(r);
+}
+function allElements(app: App, sp: Spell, redo: () => void): void {
+  void app;
+  const now = elementOf(sp);
+  const close = dialog('All 41 elements', [h('div', { class: 'all' }, ELEMENTS.map((e) => h('button', { type: 'button', class: `preset one ${e.id === now ? 'have' : ''}`, on: { click: () => ((sp.els = [...e.of]), close(), redo()) } }, h('b', null, gem(e.id, 34), e.name), h('small', null, e.of.length > 1 ? e.of.join(' + ') : 'base'), h('span', null, elementText(e.id))))), sp.els.length > 0 && btn('No element', () => ((sp.els = []), close(), redo()), 'quiet')], [], 'wide');
 }
 
 function presets(app: App): void {

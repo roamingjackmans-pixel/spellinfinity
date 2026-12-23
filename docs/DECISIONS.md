@@ -27,3 +27,5 @@
 - **D19. The design notes are private.** `Base Info/` is git-ignored and never published.
 - **D20. While foes act, pressing anything skips ahead.** A cast during the foes' turn would land on a picture that is
   about to change.
+- **D21. Pointing at a spell plays it out on copies of the fight** (`src/core/trial.ts`) and shows the average, so a tester can
+  see what a card changes without doing sums. The workshop does the same against a chosen boss.

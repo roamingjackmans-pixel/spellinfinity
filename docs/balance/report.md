@@ -6,11 +6,11 @@ Bots (src/sim/bot.ts) play every fight. Regenerate with `npm run balance`.
 
 | Boss | Sensible random sets | Plain bolts only | Apprentice's Kit | Canyon Choir | Tinker's Yard | The Duelist | Skyfall | The Saboteur | Rounds |
 |---|---|---|---|---|---|---|---|---|---|
-| Mossback | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 4.0 |
-| Mother Skitter | 97% | 80% | 100% | 100% | 100% | 100% | 100% | 100% | 9.4 |
-| Sir Hollowplate | 63% | 0% | 0% | 80% | 100% | 80% | 100% | 80% | 11.8 |
-| Vesper Pale | 33% | 0% | 0% | 100% | 100% | 0% | 100% | 80% | 15.4 |
-| Kilnheart | 7% | 0% | 0% | 80% | 0% | 0% | 60% | 60% | 21.8 |
+| Mossback | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 3.8 |
+| Mother Skitter | 95% | 80% | 100% | 100% | 100% | 100% | 100% | 100% | 9.0 |
+| Sir Hollowplate | 67% | 0% | 0% | 80% | 100% | 80% | 100% | 80% | 12.0 |
+| Vesper Pale | 39% | 0% | 0% | 100% | 100% | 20% | 100% | 80% | 14.8 |
+| Kilnheart | 11% | 0% | 0% | 80% | 0% | 0% | 60% | 60% | 14.9 |
 
 ## Elements on the same spell
 
@@ -57,6 +57,6 @@ Higher is better: about 1 or more is a win, below 1 is the share of the boss tha
 | quicksilver | 1.01 | 1.13 | 1.10 | 1.34 | 1.20 | 0.66 | 0.62 |
 | ghostflame | 1.01 | 1.25 | 0.97 | 1.24 | 1.22 | 0.71 | 0.64 |
 | eclipse | 0.99 | 0.99 | 0.80 | 1.16 | 1.29 | 0.88 | 0.84 |
-| elixir | 0.97 | 1.02 | 0.75 | 1.24 | 1.23 | 0.94 | 0.66 |
-| ink | 0.88 | 0.87 | 0.53 | 1.20 | 1.07 | 0.85 | 0.74 |
+| ink | 0.97 | 0.98 | 0.53 | 1.30 | 1.31 | 0.88 | 0.85 |
+| elixir | 0.97 | 1.05 | 0.75 | 1.28 | 1.17 | 0.88 | 0.67 |
 | plain | 0.87 | 0.89 | 0.65 | 1.26 | 1.03 | 0.64 | 0.78 |

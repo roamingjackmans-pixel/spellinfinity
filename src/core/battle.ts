@@ -510,6 +510,7 @@ function foeHit(b: Battle, f: Unit, t0: Unit, dmg: number, type: DmgType, mv: Mo
     if (wall) t = wall;
     else if (guard) t = guard;
   }
+  if (!melee) ev(b, { t: 'shot', from: f.id, to: t.id, el: type === 'plain' ? null : type, form: 'foe', w: Math.min(1.6, dmg / 90) });
   if (t.kind === 'wall') {
     const p = t.p!;
     if (melee && p.share > 0 && !t.cd.hit) {

@@ -6,6 +6,7 @@ import { armorOf, boss, conOf, evaOf, foes, fxName, hero, isBad, needFor, resOf,
 import { BOSS } from '../data/bosses';
 import { ELEMENT } from '../data/elements';
 import { ITEM } from '../data/gear';
+import { preview } from '../core/trial';
 import { Stage } from '../render/stage';
 import { sfx } from '../audio/audio';
 import type { App } from './app';
@@ -28,6 +29,14 @@ export class BattleView {
   private drawAt = 0;
   private endedAt = 0;
   private round = 1;
+  private coach: HTMLElement | null = null;
+  private step = 0;
+  private aim = -1;
+  private ghost = 0;
+  private spent = 0;
+  private dealt = 0;
+  private spentBefore = 0;
+  private sums: { dealt: number; spent: number }[] = [];
 
   constructor(
     private app: App,
@@ -58,6 +67,24 @@ export class BattleView {
     this.stage.feed();
     this.stage.start();
     this.paint();
+    if (!app.save.seenHelp) this.teach(0);
+  }
+  /** Four short tips during the very first fight, each shown when it becomes useful. */
+  private teach(step: number): void {
+    const s = this.app.save;
+    if (s.seenHelp || step < this.step) return;
+    this.step = step + 1;
+    this.coach?.remove();
+    const text = COACH[step];
+    if (!text) {
+      this.coach = null;
+      s.seenHelp = true;
+      this.app.persist();
+      return;
+    }
+    const last = step === COACH.length - 1;
+    this.coach = h('div', { class: 'coach', role: 'status' }, h('p', null, text), btn(last ? 'Got it' : 'Skip tips', () => this.teach(COACH.length), 'tiny'));
+    this.el.appendChild(this.coach);
   }
   destroy(): void {
     this.stage.stop();
@@ -75,6 +102,7 @@ export class BattleView {
       if (performance.now() - this.endedAt > 450) this.stage.finish();
       return;
     }
+    const cost = a.a === 'cast' ? costNow(this.b, a.slot) : 0;
     const why = act(this.b, a);
     if (why) {
       sfx.no();
@@ -84,7 +112,14 @@ export class BattleView {
     if (a.a === 'end') {
       this.b.busyShown = true;
       this.endedAt = performance.now();
+      this.spentBefore = this.spent;
+      this.spent = 0;
     }
+    this.spent += cost;
+    this.aim = -1;
+    this.ghost = 0;
+    if (a.a === 'cast' && this.step === 1) this.teach(1);
+    else if (this.step === 2 && (a.a === 'strike' || this.b.spells.every((_s, i) => whyNot(this.b, i)))) this.teach(2);
     this.stage.feed();
     this.paint();
   }
@@ -147,6 +182,9 @@ export class BattleView {
       case 'round':
         for (const k of Object.values(this.seen)) k.used = 0;
         this.round = e.round;
+        if (e.round > 1) this.sums.push({ dealt: this.dealt, spent: this.spentBefore }), (this.dealt = 0);
+        if (e.round === 2 && this.step > 0) this.teach(3);
+        if (e.round === 4 && this.step > 0) this.teach(4);
         say(`Round ${e.round}`, 'round');
         break;
       case 'cast': sfx.cast(e.el), say(`You cast ${e.name}.`, 'you'); break;
@@ -160,6 +198,7 @@ export class BattleView {
       case 'shield': s(e.to).shield = e.shield; break;
       case 'hit': {
         Object.assign(s(e.to), { hp: e.hp, shield: e.shield, used: e.used });
+        if (e.to !== 1 && this.b.units.find((u) => u.id === e.to)?.side === 1) this.dealt += e.n;
         if (e.n) sfx.hit(e.n, e.crit);
         else sfx.block();
         const block = e.blocked > 0 ? `, ${e.blocked} blocked` : '';
@@ -224,14 +263,33 @@ export class BattleView {
     }
     return h('div', { class: 'chips' }, [...seen.values()].map(({ f, n }) => h('span', { class: `chip ${isBad(f.k) ? 'bad' : ''}`, tip: `${f.name ? `${f.name}: ` : ''}${fxTell(f, n, u)}${f.r < 900 ? ` ${f.r} round${f.r === 1 ? '' : 's'} left.` : ''}` }, fxName(f.k), f.r < 900 && h('i', null, f.r))));
   }
+  /** In the practice yard: what this round and the last one added up to. */
+  private tallyNow(): HTMLElement {
+    const per = (d: number, m: number): string => (m ? `, ${(d / m).toFixed(1)} per mana` : '');
+    const last = this.sums[this.sums.length - 1], all = this.sums.reduce((a, s) => a + s.dealt, 0);
+    return h('div', { class: 'practice' }, h('p', null, 'This round ', h('b', null, this.dealt), ` for ${this.spent} mana${per(this.dealt, this.spent)}`), last && h('p', null, 'Last round ', h('b', null, last.dealt), ` for ${last.spent} mana${per(last.dealt, last.spent)}`), last && h('p', null, `Average ${Math.round(all / this.sums.length)} a round`));
+  }
   private pips(u: Unit): Child {
     const c = conOf(u), used = this.seen[u.id]?.used ?? 0;
     return h('span', { class: 'pips', tip: `Constitution: armor holds in full for ${c} hits a round, then drops to 40%.` }, Array.from({ length: Math.min(10, c) }, (_v, i) => h('i', { class: i < c - used ? 'on' : '' })));
   }
+  /** Pointing at a spell shows about how much it would take off the boss. */
+  private point(slot: number, card?: HTMLElement): void {
+    if (this.aim === slot) return;
+    this.aim = slot;
+    const p = slot < 0 || this.b.busyShown || this.b.over ? null : preview(this.b, slot);
+    this.ghost = p?.boss ?? 0;
+    if (p && card) {
+      const parts = [p.boss > 0 ? `about ${p.boss} to ${BOSS[this.b.bossId]!.name}` : '', p.others > 0 ? `about ${p.others} to its helpers` : '', p.heal > 0 ? `heals you ${p.heal}` : ''].filter(Boolean);
+      if (parts.length) card.dataset.tip = `Right now: ${parts.join(', ')}.\n${card.dataset.tip ?? ''}`;
+    }
+    const g = this.bossBox.querySelector<HTMLElement>('.ghost');
+    if (g) g.style.width = `${(Math.min(this.ghost, boss(this.b).hp) / Math.max(1, boss(this.b).hp)) * 100}%`;
+  }
   private bar(u: Unit, cls: string): Child {
     const s = this.seen[u.id] ?? u;
     const hp = Math.max(0, Math.round(s.hp));
-    return h('div', { class: `bar ${cls}`, role: 'meter', 'aria-valuenow': hp, 'aria-valuemax': u.max, 'aria-label': `${u.name} health` }, h('i', { style: `width:${(hp / u.max) * 100}%` }), s.shield > 0 && h('em', { style: `width:${Math.min(100, (s.shield / u.max) * 100)}%` }), h('span', null, `${hp} / ${u.max}${s.shield > 0 ? ` +${Math.round(s.shield)}` : ''}`));
+    return h('div', { class: `bar ${cls}`, role: 'meter', 'aria-valuenow': hp, 'aria-valuemax': u.max, 'aria-label': `${u.name} health` }, h('i', { style: `width:${(hp / u.max) * 100}%` }, u.kind === 'boss' && h('u', { class: 'ghost', style: `width:${hp ? (Math.min(this.ghost, hp) / hp) * 100 : 0}%` })), s.shield > 0 && h('em', { style: `width:${Math.min(100, (s.shield / u.max) * 100)}%` }), h('span', null, `${hp} / ${u.max}${s.shield > 0 ? ` +${Math.round(s.shield)}` : ''}`));
   }
   paint(): void {
     this.drawAt = performance.now();
@@ -247,6 +305,7 @@ export class BattleView {
       ...(known ? [h('div', { class: 'weak' }, Object.entries(bo.resT).filter(([, v]) => v).map(([k, v]) => h('span', { class: v! < 0 ? 'w' : 'r' }, `${k === 'plain' ? 'Plain' : ELEMENT[k as 'fire'].name} ${v! < 0 ? '+' : '-'}${pc(Math.abs(v!))}`)))] : []),
       ...(meters.length ? [h('div', { class: 'meters' }, meters.map(([k, v]) => h('span', { class: 'meter', tip: `${METER[k] ?? k}: fills at ${Math.round(needFor(bo, k))}. Harder to fill each time.` }, METER[k] ?? k, h('i', null, h('u', { style: `width:${Math.min(100, (v / needFor(bo, k)) * 100)}%` })))))] : []),
       this.chips(bo) as Node,
+      ...(b.bossId === 'dummy' ? [this.tallyNow()] : []),
       ...(next && !lock ? [h('div', { class: 'next' }, h('b', null, 'Next: '), next.map((x, i) => `${i ? ', ' : ''}${next.length > 1 ? `${unit(b, x.u)?.name} ` : ''}${x.move.name}${moveTell(x.move, unit(b, x.u))}`))] : []),
     );
     const max = maxMana(b);
@@ -262,6 +321,8 @@ export class BattleView {
       card.classList.toggle('cant', !on && (!!why || lock) && !(b.charges[i] ?? 0));
       card.dataset.tip = `${on ? 'Click to let go. ' : waiting ? 'Waiting for its trigger. ' : why ? `${why} ` : ''}${describe(sp).join(' ')}`;
       card.dataset.slot = String(i);
+      card.addEventListener('pointerenter', () => this.point(i, card));
+      card.addEventListener('pointerleave', () => this.point(-1));
       return h('div', { class: 'slotwrap' }, card, bind === 'vessel' && btn(['Release ', h('b', null, `${b.charges[i]}/3`)], () => this.do({ a: 'release', slot: i }), 'tiny gemrel', { disabled: lock || !b.charges[i] }));
     });
     const whyS = whyNoStrike(b);
@@ -273,6 +334,12 @@ export class BattleView {
     );
   }
 }
+const COACH = [
+  'These are your three spells. Click one, or press 1, 2 or 3. The blue number is what it costs in mana.',
+  'Mana refills every turn, so spend it. Then Strike: it is free once a turn.',
+  'Nothing left to spend? End your turn and brace yourself.',
+  'Armor takes a flat bite out of every hit, but only for as many hits a round as you have shield pips. After that it is down 60%.',
+];
 const METER: Record<string, string> = { stagger: 'Stagger', silence: 'Silence', charm: 'Charm', stone: 'Stone', sleep: 'Sleep', delay: 'Delay' };
 function resTell(u: Unit): string {
   const t = Object.entries(u.resT).filter(([, v]) => v);

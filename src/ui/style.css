@@ -187,3 +187,11 @@ textarea { width: 100%; padding: 10px; font: 13px/1.4 Consolas, monospace; }
 @media (max-width: 900px) { .home-main, .town-main, .b-main { grid-template-columns: 1fr; height: auto; } .bosses { grid-template-columns: repeat(2, 1fr); } .b-top { grid-template-columns: 1fr; } .hud { grid-template-columns: 1fr; } .turnbtns { width: auto; grid-template-columns: 1fr 1fr; } .log { display: none; } .topbar { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .banner.on { animation-timing-function: step-end; } }
 .calm * { transition: none !important; }
+
+/* added in the improvement round */
+.all41 { position: absolute; right: 0; bottom: 0; }
+.est { display: grid; gap: 4px; background: #23573a; border-radius: 10px; padding: 8px 12px; } .est label { display: flex; align-items: center; gap: 8px; } .est select { background: #2f6d4a; flex: 1; } .est b { font-size: 17px; }
+.all { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; } .one { font-size: 13px; gap: 3px !important; padding: 10px 12px !important; } .one b { display: flex; align-items: center; gap: 8px; font-size: 15px !important; } .one.have { background: #40539a !important; }
+.coach { position: absolute; left: 50%; bottom: 190px; transform: translateX(-50%); width: min(560px, 60vw); background: #f3f5ff; color: #1a2140; border-radius: 14px; padding: 12px 14px 12px 18px; display: flex; gap: 14px; align-items: center; font-weight: 600; } .coach p { flex: 1; } .coach .btn { background: #40539a; color: #fff; flex: none; }
+.practice { display: grid; gap: 2px; font-size: 14px; color: #c6d0f5; } .practice b { color: #fff; font-size: 16px; }
+.bar .ghost { position: absolute; right: 0; top: 0; bottom: 0; background: #ffd35c; opacity: .75; }

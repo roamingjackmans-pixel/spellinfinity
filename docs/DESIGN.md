@@ -55,8 +55,8 @@ One main hand, one off hand, one outfit. Each shifts stats and has one perk. The
 | Mossback | 950 | 8 | 2 | 0% | Nothing much: any set wins |
 | Mother Skitter | 1650 | 14 | 3 | 0% | Many small bites, a brood to clear, dodging |
 | Sir Hollowplate | 1700 | 38 | 5 | 5% | Getting through or around heavy armor |
-| Vesper Pale | 1900 | 14 | 3 | 24% | Reach, magic, and having your buffs taken away |
-| Kilnheart | 2850 | 30 | 4 | 12% | Three phases, a breath to prepare for, scales that learn your element |
+| Vesper Pale | 1840 | 14 | 3 | 24% | Reach, magic, and having your buffs taken away |
+| Kilnheart | 2700 | 30 | 4 | 12% | Three phases, a breath to prepare for, scales that learn your element |
 
 Their next move is hidden unless you read it. From round 12 a boss hits 12% harder every round.
 
